@@ -1,6 +1,6 @@
-# CodexInfo · Alantedx
+# GPTWatching · Alantedx
 
-基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。独立维护版 v1.0.45 的安装包和便携版可在 [Windows checks](https://github.com/Alantedx/CodexInfo/actions/workflows/check.yml) 成功运行后下载 CodexInfo-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
+基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。独立维护版 v1.0.46 的安装包和便携版可在 [Windows checks](https://github.com/Alantedx/GPTWatching/actions/workflows/check.yml) 成功运行后下载 GPTWatching-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
 
 - 同一时长的 Codex 重置时间允许前后 60 秒漂移。额度回落时显示累计增长，不参与排名。
 - 按 [GPT-6.3 Astra 标准短上下文价格](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 估算，实际账单可能因上下文长度、缓存策略及服务等级而不同。
@@ -8,14 +8,14 @@
 
 中文 | [English](README.en.md)
 
-CodexInfo 是一个 Windows 桌面用量组件，可切换显示 Codex 与 Claude Code 的 5 小时、7 天用量、重置时间、Token 用量和 API 等价成本，并按真实额度窗口对比本周期与上周期。
+GPTWatching 是一个 Windows 桌面用量组件，可切换显示 Codex 与 Claude Code 的 5 小时、7 天用量、重置时间、Token 用量和 API 等价成本，并按真实额度窗口对比本周期与上周期。
 
 界面使用星夜或青林配色，双环分别呈现短期与每周剩余额度。应用默认只显示任务栏悬浮条，鼠标移入悬浮条时会在任务栏上方弹出完整组件，鼠标移出悬浮条和组件范围后自动收起。
 
 ## 功能
 
 - 5 小时用量与 7 天用量：显示剩余百分比、已用比例和重置时间。
-- 任务栏悬浮条：显示两条用量进度和重置信息，可在右键菜单中开关。
+- 任务栏悬浮条：右侧显示 5 小时余额条和重置时刻。左侧标志下方显示每周重置倒计时，悬停可查看具体时间。已用部分从上向下变白，剩余部分在 50% 及以下变黄，25% 及以下变红，可在右键菜单中开关。
 - Hover 弹出组件：悬浮条移入显示主组件，移出后自动收起，并记忆收起前的展开状态。
 - 重置机会：默认显示可用次数、即将过期、总剩余、最近到期；展开后显示每一次重置机会的到期时间。
 - 订阅信息：显示套餐名称。
@@ -28,10 +28,10 @@ CodexInfo 是一个 Windows 桌面用量组件，可切换显示 Codex 与 Claud
 
 ## 下载
 
-原版请到 [上游发布页](https://github.com/Fuck996/CodexInfo/releases) 下载：
+在 [Windows checks](https://github.com/Alantedx/GPTWatching/actions/workflows/check.yml) 中打开成功的构建并下载 GPTWatching-Windows。
 
-- `CodexInfo.exe`：免安装运行版。
-- `CodexInfo_<version>_x64-setup.exe`：Windows 安装包。
+- `gptwatching.exe`：免安装运行版。
+- `GPTWatching_<version>_x64-setup.exe`：Windows 安装包。
 
 ## 使用
 
@@ -42,7 +42,7 @@ CodexInfo 是一个 Windows 桌面用量组件，可切换显示 Codex 与 Claud
 
 ## 数据来源
 
-CodexInfo 优先读取本机 Codex 的真实数据：
+GPTWatching 优先读取本机 Codex 的真实数据：
 
 - `account/read`：读取当前账号和套餐信息。
 - `account/rateLimits/read`：读取 5 小时、7 天用量窗口和重置时间。
@@ -54,10 +54,10 @@ CodexInfo 优先读取本机 Codex 的真实数据：
 
 ### Claude Code 接入
 
-Claude 监控默认关闭。接入后，在 CodexInfo 的显示设置中开启「启用 Claude 监控」才会采集额度与 Code Token。关闭后切回 Codex，隐藏 Claude 和轮播入口，并保留本地历史供同周期对比。
+Claude 监控默认关闭。接入后，在 GPTWatching 的显示设置中开启「启用 Claude 监控」才会采集额度与 Code Token。关闭后切回 Codex，隐藏 Claude 和轮播入口，并保留本地历史供同周期对比。
 
 1. 在 Claude 桌面版打开 Code 页，或安装终端版 Claude Code。桌面版内置 Claude Code 需至少 v2.1.286，终端版需至少 v2.1.287。
-2. 启动新版本 CodexInfo，打开“显示设置”，点击“接入 Claude Code”。组件通过 Claude 官方 CLI 安装本地 `codexinfo-usage` 插件；支持普通桌面版及 Microsoft Store 版的内置 CLI，终端版需可从 PATH 找到 `claude.exe`。
+2. 启动新版本 GPTWatching，打开“显示设置”，点击“接入 Claude Code”。组件通过 Claude 官方 CLI 安装本地 `codexinfo-usage` 插件；支持普通桌面版及 Microsoft Store 版的内置 CLI，终端版需可从 PATH 找到 `claude.exe`。
 3. 通过官方 `claude auth login` 完成一次订阅账号登录。Desktop 与 CLI 的登录独立，授权码只填写在官方登录终端内。开启监控后，组件启动隐藏的官方 CLI 宿主，保持流式输入管道打开，账号额度查询至少间隔 30 分钟。Projects、网页和桌面聊天的消耗都属于同一账号额度。已有 Code 会话执行 `/reload-plugins` 后，其请求 Token 及模型仍通过 `turn.step` 采集。
 
 插件通过官方 Mods 的 `session.authorize` 获取不透明授权句柄，再由 Claude 宿主请求内置 `/api/oauth/usage` 账号额度接口，令牌留在 Claude 内，不会导出给插件或组件。只导出计数、时间、会话 / 请求标识和模型，不导出聊天文本及工具参数。多会话使用本地文件锁共享查询间隔，429 至少等满常规间隔和服务端 `Retry-After`，未提供有效等待时间时等待 1 小时；账号额度覆盖同一文件，请求 Token 按标识去重。移动免安装程序后应重新接入，以更新插件中的程序路径。
@@ -90,7 +90,7 @@ Codex 的重置次数、可用数、即将过期、总剩余、最近到期及�
 
 未知单价（例如 `codex-auto-review`）不会套用其它模型价格。完整成本仍为未知，同时单独展示已定价请求的小计并标记「部分」和请求覆盖数；所有请求仍计入 Token。价格表补充了 `gpt-6.1-terra` 的官方标准短上下文单价。Claude 套餐复用额度桥接的同一个不透明授权句柄，请求 Claude Code 自身使用的 `/api/oauth/profile`，按 2.1.309 的 `organization.plan_display_name` / `organization_type` 显示逻辑读取套餐，不另启终端 CLI 推断桌面账号。只导出套餐名称，账号信息和令牌不导出；缺失或失败时明确显示原因，不影响账号额度。该接口与额度接口一样属于内置链路，没有稳定公开契约。更新后需在显示设置中重新接入桥接并在 Code 会话执行 `/reload-plugins`。
 
-额度解析按 Claude Code 2.1.309 内置 schema 处理：`utilization` 是百分比或 `null`，`resets_at` 是 ISO 时间或 `null`，两者可独立缺省。缺少时间时保留真实用量并显示「重置时间暂未提供」，不参与该窗口的周期推算；缺少百分比时明确提示该窗口未提供读数，另一窗口继续显示。两边都缺少百分比时报告未提供，不补成零；错误类型、越界百分比或损坏时间仍明确失败。命令行 `CodexInfo.exe --claude-install <应用数据目录>` 与显示设置复用同一安装流程，便于更新已有本机桥接；已打开的 Code 会话仍须重载插件。
+额度解析按 Claude Code 2.1.309 内置 schema 处理：`utilization` 是百分比或 `null`，`resets_at` 是 ISO 时间或 `null`，两者可独立缺省。缺少时间时保留真实用量并显示「重置时间暂未提供」，不参与该窗口的周期推算；缺少百分比时明确提示该窗口未提供读数，另一窗口继续显示。两边都缺少百分比时报告未提供，不补成零；错误类型、越界百分比或损坏时间仍明确失败。命令行 `GPTWatching.exe --claude-install <应用数据目录>` 与显示设置复用同一安装流程，便于更新已有本机桥接；已打开的 Code 会话仍须重载插件。
 
 ## 开发
 
@@ -108,8 +108,8 @@ npm run dist:win
 
 构建产物会复制到项目根目录的 `release/`：
 
-- `release/CodexInfo.exe`
-- `release/CodexInfo_<version>_x64-setup.exe`
+- `release/GPTWatching.exe`
+- `release/GPTWatching_<version>_x64-setup.exe`
 
 ## 自动发布
 
@@ -162,4 +162,4 @@ Claude 星芒图标复用 Claude 桌面版随包的 `TrayIconTemplate-Dark@3x.pn
 
 ## 隐私
 
-CodexInfo 不上传会话日志。Codex 使用本机登录信息查询官方账号接口；Claude 通过本地插件导出计数，CodexInfo 不读取 Claude 登录令牌。额度采样历史仅保存在应用数据目录，用于周期对比。
+GPTWatching 不上传会话日志。Codex 使用本机登录信息查询官方账号接口；Claude 通过本地插件导出计数，GPTWatching 不读取 Claude 登录令牌。额度采样历史仅保存在应用数据目录，用于周期对比。

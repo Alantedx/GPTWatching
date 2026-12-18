@@ -100,7 +100,9 @@ function formatResetDistance(value: string) {
   if (days > 0) {
     return `${days}天${hours}小时`;
   }
-  return `${hours}小时`;
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (!seconds) return "待更新";
+  return hours ? `${hours}时${minutes}分` : `${Math.ceil(seconds / 60)}分钟`;
 }
 
 function formatFullDate(value: string) {
@@ -389,7 +391,7 @@ export function App() {
               <img className="brand-icon" src={provider === "codex" ? dockIcon : claudeIcon} alt="" />
               <span className={`status-dot ${statusClass}`} />
             </span>
-            <strong className="brand-title"><span>{providerName}</span><em>用量概览</em></strong>
+            <strong className="brand-title"><span>GPTWatching</span><em>{providerName}</em></strong>
           </div>
           <div className="plan-meta">
             <span className="plan-badge" title={snapshot?.planError ?? snapshot?.planName}>{provider === "claude" ? snapshot?.planName ?? (loading ? "读取套餐中" : "套餐未同步") : compactPlanName(snapshot?.planName)}</span>
@@ -470,7 +472,12 @@ function DockBar({
   snapshot: UsageSnapshot | null;
   windows: UsageWindow[];
 }) {
-  const singleWindow = windows.length === 1;
+  const weekly = windows.find(w => w.windowDurationMins === 10080);
+  const short = windows.find(w => w.windowDurationMins === 300);
+  const remaining = weekly && weekly.total > 0 ? ratio(remainingOf(weekly), weekly.total) : null;
+  const weeklyTitle = weekly && remaining != null
+    ? `每周剩余 ${Math.round(remaining)}% · 重置时间 ${formatFullDate(weekly.resetAt)}`
+    : "暂无每周额度数据";
   return (
     <main
       className="dock-shell"
@@ -485,44 +492,34 @@ function DockBar({
         event.stopPropagation();
       }}
     >
-      <section className={singleWindow ? "dock-widget is-single" : "dock-widget"} aria-label={`${provider} 用量悬浮条`} title={error || (snapshot ? `最近读数：${formatFullDate(snapshot.updatedAt)}` : "等待用量数据")}>
-        <img className={loading ? "dock-icon is-loading" : "dock-icon"} src={provider === "codex" ? dockIcon : claudeIcon} alt={provider === "codex" ? "Codex" : "Claude"} />
-        <div className={singleWindow ? "dock-meters is-single" : "dock-meters"}>
-          {windows.length === 0 && <span className="dock-empty">{provider === "claude" ? "Claude" : "Codex"} · {loading ? "读取中…" : "等待数据 · 右键设置"}</span>}
-          {windows.map((usageWindow) => (
-            <DockMeter key={usageWindow.id} single={singleWindow} window={usageWindow} />
-          ))}
+      <section className="dock-widget" aria-label={`${provider} 用量悬浮条`} title={error || (snapshot ? `最近读数：${formatFullDate(snapshot.updatedAt)}` : "等待用量数据")}>
+        <div className="weekly-mark" title={weeklyTitle} role="img" aria-label={weeklyTitle}>
+          {provider === "codex" ? (
+            <span className="weekly-logo" data-level={remaining == null ? "unknown" : remaining <= 25 ? "low" : remaining <= 50 ? "mid" : "high"}>
+              <span style={{ height: (remaining ?? 0) + "%" }} />
+            </span>
+          ) : <img src={claudeIcon} alt="" />}
+          <span>{weekly ? formatResetDistance(weekly.resetAt) : "周额度 —"}</span>
         </div>
+        {short && short.total > 0 ? <DockMeter window={short} /> :
+          <span className="dock-empty">{loading ? "读取中…" : "暂无 5 小时额度"}</span>}
       </section>
     </main>
   );
 }
 
-function DockMeter({
-  single,
-  window
-}: {
-  single: boolean;
-  window: UsageWindow;
-}) {
-  const remainingPercent = Math.round(ratio(remainingOf(window), window.total));
-  const label = window.label.replace(/用量$/, "");
-  const resetText = window.windowDurationMins >= 1440
-    ? formatResetDistance(window.resetAt)
-    : formatClock(window.resetAt);
-
+function DockMeter({ window }: { window: UsageWindow }) {
+  const remaining = Math.round(ratio(remainingOf(window), window.total));
   return (
-    <div className="dock-meter">
-      <div className="dock-track">
-        <span style={{ width: `${remainingPercent}%` }} />
+    <div className="dock-meter" title={`5 小时剩余 ${remaining}% · 重置时间 ${formatFullDate(window.resetAt)}`}>
+      <div className="dock-detail"><strong>5 小时</strong><b>{remaining}%</b></div>
+      <div className="dock-track" role="meter" aria-label="5 小时剩余额度" aria-valuenow={remaining} aria-valuemin={0} aria-valuemax={100}>
+        <span style={{ width: remaining + "%" }} />
       </div>
-      {single && <span className="dock-percent">{remainingPercent}%</span>}
-      <strong>{label}</strong>
-      <span className="dock-reset" title={`重置时间：${formatFullDate(window.resetAt)}`}>{single ? `· ${resetText}` : `${remainingPercent}% · ${resetText}`}</span>
+      <time className="dock-reset" dateTime={window.resetAt}>{formatClock(window.resetAt)}</time>
     </div>
   );
 }
-
 function ResetOverview({
   resets,
   availableCount,

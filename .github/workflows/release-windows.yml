@@ -68,8 +68,8 @@ jobs:
       - name: Verify artifacts
         shell: pwsh
         run: |
-          $portable = "release/CodexInfo.exe"
-          $installer = "release/CodexInfo_${env:PACKAGE_VERSION}_x64-setup.exe"
+          $portable = "release/GPTWatching.exe"
+          $installer = "release/GPTWatching_${env:PACKAGE_VERSION}_x64-setup.exe"
           if (!(Test-Path $portable)) {
             throw "Missing portable executable: $portable"
           }
@@ -81,11 +81,11 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: CodexInfo ${{ env.RELEASE_TAG }}
+          name: GPTWatching ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           overwrite_files: true
           fail_on_unmatched_files: true
           files: |
-            release/CodexInfo.exe
-            release/CodexInfo_${{ env.PACKAGE_VERSION }}_x64-setup.exe
+            release/GPTWatching.exe
+            release/GPTWatching_${{ env.PACKAGE_VERSION }}_x64-setup.exe

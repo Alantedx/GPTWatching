@@ -3,7 +3,7 @@ import { basename, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const releaseDir = join(root, "release");
-const releaseExe = join(root, "src-tauri", "target", "release", "codex-info.exe");
+const releaseExe = join(root, "src-tauri", "target", "release", "gptwatching.exe");
 const nsisDir = join(root, "src-tauri", "target", "release", "bundle", "nsis");
 
 mkdirSync(releaseDir, { recursive: true });
@@ -12,7 +12,7 @@ if (!existsSync(releaseExe)) {
   throw new Error(`缺少 release exe: ${releaseExe}`);
 }
 
-copyFileSync(releaseExe, join(releaseDir, "CodexInfo.exe"));
+copyFileSync(releaseExe, join(releaseDir, "GPTWatching.exe"));
 
 if (!existsSync(nsisDir)) {
   throw new Error(`缺少 NSIS 目录: ${nsisDir}`);

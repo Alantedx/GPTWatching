@@ -347,23 +347,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "codex-info"
-version = "1.0.45"
-dependencies = [
- "chrono",
- "dirs 6.0.0",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-autostart",
- "tauri-plugin-window-state",
- "walkdir",
- "windows",
-]
-
-[[package]]
 name = "combine"
 version = "4.6.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1182,6 +1165,23 @@ dependencies = [
  "glib-sys",
  "libc",
  "system-deps",
+]
+
+[[package]]
+name = "gptwatching"
+version = "1.0.46"
+dependencies = [
+ "chrono",
+ "dirs 6.0.0",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-autostart",
+ "tauri-plugin-window-state",
+ "walkdir",
+ "windows",
 ]
 
 [[package]]

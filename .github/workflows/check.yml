@@ -20,8 +20,8 @@ jobs:
       - run: npx tauri build --bundles nsis
       - uses: actions/upload-artifact@v4
         with:
-          name: CodexInfo-Windows
+          name: GPTWatching-Windows
           path: |
-            src-tauri/target/release/codex-info.exe
+            src-tauri/target/release/gptwatching.exe
             src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error

@@ -1,15 +1,15 @@
-# CodexInfo
+# GPTWatching
 
 [中文](README.md) | English
 
-CodexInfo is a Windows desktop usage widget for Codex and Claude Code. It displays 5-hour and 7-day usage, reset times, Token usage, and estimated API-equivalent cost, with comparisons between actual quota windows.
+GPTWatching is a Windows desktop usage widget for Codex and Claude Code. It displays 5-hour and 7-day usage, reset times, Token usage, and estimated API-equivalent cost, with comparisons between actual quota windows.
 
-The UI uses a black translucent glass style, orange highlights, and a pixel-style font. By default, the app only shows a compact taskbar dock. Hovering over the dock opens the full widget above the taskbar; moving the cursor away from both the dock and the widget collapses it automatically.
+The UI uses a dark palette, dual quota rings and system fonts. By default, the app only shows a compact taskbar dock. Hovering over the dock opens the full widget above the taskbar; moving the cursor away from both the dock and the widget collapses it automatically.
 
 ## Features
 
 - 5-hour and 7-day usage: remaining percentage, used ratio, and reset time.
-- Taskbar dock: compact usage bars and reset information, configurable from the context menu.
+- Taskbar dock: one 5-hour gauge and a weekly fill icon with a reset countdown and exact time on hover, configurable from the context menu.
 - Hover widget: opens from the dock, collapses automatically, and remembers the previous expanded state.
 - Reset credits: shows available count, expiring soon, total remaining time, nearest expiration, and per-credit expiration details.
 - Subscription info: displays plan name.
@@ -22,10 +22,10 @@ The UI uses a black translucent glass style, orange highlights, and a pixel-styl
 
 ## Download
 
-Download from [GitHub Releases](https://github.com/Fuck996/CodexInfo/releases):
+Based on [CodexInfo](https://github.com/Fuck996/CodexInfo). Download the GPTWatching-Windows artifact from [Windows checks](https://github.com/Alantedx/GPTWatching/actions/workflows/check.yml).
 
-- `CodexInfo.exe`: portable executable.
-- `CodexInfo_<version>_x64-setup.exe`: Windows installer.
+- `gptwatching.exe`: portable executable.
+- `GPTWatching_<version>_x64-setup.exe`: Windows installer.
 
 ## Usage
 
@@ -36,7 +36,7 @@ Download from [GitHub Releases](https://github.com/Fuck996/CodexInfo/releases):
 
 ## Data Sources
 
-CodexInfo reads real local Codex data first:
+GPTWatching reads real local Codex data first:
 
 - `account/read`: current account and plan information.
 - `account/rateLimits/read`: 5-hour and 7-day usage windows and reset times.
@@ -50,7 +50,7 @@ All data comes from the local Codex / ChatGPT login state and local session logs
 
 Claude monitoring is off by default. Enable it in Display settings after connecting the bridge. Turning it off stops background collection, switches the display to Codex, and hides the Claude and rotation controls. Local history remains available for comparisons.
 
-Open Display settings in CodexInfo and select Connect Claude Code. The app installs a local plugin using the official Claude CLI, including the CLI bundled with Microsoft Store Claude Desktop. After signing in through the official CLI, CodexInfo runs a background host to collect account usage at least 30 minutes apart, including consumption from Projects, web, and desktop chat. Existing Code sessions can run `/reload-plugins` to record their request tokens. Desktop's bundled Claude Code needs v2.1.286 or later. The terminal CLI needs v2.1.287 or later.
+Open Display settings in GPTWatching and select Connect Claude Code. The app installs a local plugin using the official Claude CLI, including the CLI bundled with Microsoft Store Claude Desktop. After signing in through the official CLI, GPTWatching runs a background host to collect account usage at least 30 minutes apart, including consumption from Projects, web, and desktop chat. Existing Code sessions can run `/reload-plugins` to record their request tokens. Desktop's bundled Claude Code needs v2.1.286 or later. The terminal CLI needs v2.1.287 or later.
 
 The plugin uses official Mods `session.authorize` to obtain an opaque handle, then asks the Claude host to call its internal `/api/oauth/usage` endpoint. Credentials remain inside Claude. Only counters, timestamps, session/request identifiers, and models are exported. The `turn.step` observer still records Code Tokens/model. A local file lock coordinates polling across sessions, and HTTP 429 respects `Retry-After`, with a one-hour wait when the header is missing or unusable. Opening the comparison chart reads local history only. Account readings replace one file atomically; Token requests are deduplicated by identifier. Reconnect after moving the portable executable so the plugin uses its new path.
 
@@ -82,8 +82,8 @@ npm run dist:win
 
 Build artifacts are copied to the root `release/` directory:
 
-- `release/CodexInfo.exe`
-- `release/CodexInfo_<version>_x64-setup.exe`
+- `release/GPTWatching.exe`
+- `release/GPTWatching_<version>_x64-setup.exe`
 
 ## Release Automation
 
@@ -130,4 +130,4 @@ Logs stay local. Review error text and local paths before sharing them. An exit 
 
 ## Privacy
 
-CodexInfo does not upload session logs. Codex uses local credentials to request official usage/reset endpoints; Claude exports counters through the local plugin, without CodexInfo reading Claude credentials. Quota observation history stays in the app data directory.
+GPTWatching does not upload session logs. Codex uses local credentials to request official usage/reset endpoints; Claude exports counters through the local plugin, without GPTWatching reading Claude credentials. Quota observation history stays in the app data directory.

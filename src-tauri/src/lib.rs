@@ -803,7 +803,7 @@ fn read_codex_app_server() -> Option<Value> {
             "params": {
                 "clientInfo": {
                     "name": "codex_info_widget",
-                    "title": "CodexInfo",
+                    "title": "GPTWatching",
                     "version": "0.1.0"
                 },
                 "capabilities": {
@@ -1140,7 +1140,7 @@ fn build_tray_usage_text(snapshot: &UsageSnapshot) -> Option<TrayUsageText> {
         .join("\n");
     Some(TrayUsageText {
         title,
-        tooltip: format!("CodexInfo \u{00b7} {}\n{details}", plan_label(&snapshot.plan_name)),
+        tooltip: format!("GPTWatching \u{00b7} {}\n{details}", plan_label(&snapshot.plan_name)),
     })
 }
 
@@ -1161,7 +1161,7 @@ fn update_tray_display(app: &AppHandle, state: &AppState) {
     with_main_tray(app, move |_, tray| {
         if !state.tray_usage_enabled.load(Ordering::Relaxed) {
             let _ = tray.set_title(None::<&str>);
-            let _ = tray.set_tooltip(Some("CodexInfo"));
+            let _ = tray.set_tooltip(Some("GPTWatching"));
             return;
         }
 
@@ -1175,7 +1175,7 @@ fn update_tray_display(app: &AppHandle, state: &AppState) {
             let _ = tray.set_tooltip(Some(usage.tooltip));
         } else {
             let _ = tray.set_title(None::<&str>);
-            let _ = tray.set_tooltip(Some("CodexInfo"));
+            let _ = tray.set_tooltip(Some("GPTWatching"));
         }
     });
 }
@@ -2885,7 +2885,7 @@ fn create_tray(app: &AppHandle, state: AppState) -> tauri::Result<()> {
 
     TrayIconBuilder::with_id("main-tray")
         .icon(icon)
-        .tooltip("CodexInfo")
+        .tooltip("GPTWatching")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_tray_icon_event(move |tray, event| {
