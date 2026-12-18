@@ -389,7 +389,7 @@ export function App() {
               <img className="brand-icon" src={provider === "codex" ? dockIcon : claudeIcon} alt="" />
               <span className={`status-dot ${statusClass}`} />
             </span>
-            <strong className="brand-title"><span>{providerName.toUpperCase()}</span><em>用量核心</em></strong>
+            <strong className="brand-title"><span>{providerName}</span><em>用量概览</em></strong>
           </div>
           <div className="plan-meta">
             <span className="plan-badge" title={snapshot?.planError ?? snapshot?.planName}>{provider === "claude" ? snapshot?.planName ?? (loading ? "读取套餐中" : "套餐未同步") : compactPlanName(snapshot?.planName)}</span>
@@ -397,14 +397,14 @@ export function App() {
         </div>
 
         <div className="source-toolbar">
-          <div className="source-tabs" role="group" aria-label="用量来源">
+          {!claudeMonitoringEnabled ? <span className="period-heading">剩余额度</span> : <div className="source-tabs" role="group" aria-label="用量来源">
             {([{ mode: "codex", label: "Codex" }, { mode: "claude", label: "Claude" }, { mode: "rotate", label: "自动轮播" }] satisfies Array<{mode: UsageMode; label: string}>).filter(({mode}) => mode === "codex" || claudeMonitoringEnabled).map(({mode, label}) => (
               <button key={mode} aria-pressed={settings?.usageMode === mode} disabled={!claudeMonitoringEnabled || switching} onClick={() => void changeMode(mode)}>{label}</button>
             ))}
-          </div>
+          </div>}
           <div className="source-actions">
-            <button className="comparison-button" aria-label="Codex 与 Claude 同周期对比" aria-expanded={analyticsView === "providers"} aria-controls="usage-comparison-panel"
-              onClick={() => setAnalyticsView((previous) => previous === "providers" ? null : "providers")}><ArrowLeftRight size={14} />同周期对比</button>
+            <button className="comparison-button" aria-label="用量对比" aria-expanded={analyticsView !== null} aria-controls="usage-comparison-panel"
+              onClick={() => setAnalyticsView((previous) => previous ? null : "cycle")}><ArrowLeftRight size={14} />用量对比</button>
             <button className="settings-button" title="显示设置" aria-label="显示设置" disabled={!settings} onClick={() => setSettingsOpen(true)}><Settings2 size={16} /></button>
           </div>
         </div>
@@ -644,29 +644,21 @@ function SummaryCard({
 function UsageCard({ window }: { window: UsageWindow }) {
   const remaining = remainingOf(window);
   const remainingPercent = ratio(remaining, window.total);
-  const usedPercent = ratio(window.used, window.total);
+  const percent = Math.round(remainingPercent);
   const isPercent = window.displayMode === "percent";
-
+  const value = numberFormatter.format(Math.round(remaining));
+  const label = window.label.replace(/用量$/, "");
   return (
-    <article className="usage-card">
-      <div className="usage-head">
-        <span>{window.label}</span>
-        <strong>{remainingPercent <= 10 ? "即将用尽" : remainingPercent <= 25 ? "余量较低" : ""}</strong>
+    <article className="usage-card" data-low={percent <= 10}>
+      <header>{label}<span>{percent <= 10 ? "偏低" : "剩余"}</span></header>
+      <div className="quota-ring" role="img" aria-label={label + "剩余 " + percent + "%"}>
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <circle cx="50" cy="50" r="43" />
+          <circle cx="50" cy="50" r="43" pathLength="100" strokeDasharray={remainingPercent + " 100"} strokeLinecap={percent ? "round" : "butt"} />
+        </svg>
+        <strong>{isPercent ? percent : value}<small>{isPercent ? "%" : " / " + window.total}</small></strong>
       </div>
-      <div className="usage-main">
-        <strong>{numberFormatter.format(Math.round(remaining))}</strong>
-        <span>{isPercent ? "% 可用" : `/ ${numberFormatter.format(window.total)}`}</span>
-      </div>
-      <div className="usage-sub">
-        <span>
-          已用 {numberFormatter.format(Math.round(window.used))}
-          {isPercent ? "%" : ""}
-        </span>
-        <span>{window.resetAt ? `重置 ${formatDate(window.resetAt)}` : "重置时间暂未提供"}</span>
-      </div>
-      <div className="meter" aria-label={`${window.label} 已用 ${Math.round(usedPercent)}%`}>
-        <span style={{ width: `${usedPercent}%` }} />
-      </div>
+      <footer>{window.resetAt ? formatDate(window.resetAt) + " 重置" : "重置时间待更新"}</footer>
     </article>
   );
 }

@@ -2710,7 +2710,7 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let orange_theme_item = CheckMenuItem::with_id(
         app,
         "theme_orange",
-        "\u{4e3b}\u{9898}\u{ff1a}\u{6a59}\u{8272}",
+        "\u{4e3b}\u{9898}\u{ff1a}星夜",
         true,
         stored_settings.theme != "green",
         None::<&str>,
@@ -2718,7 +2718,7 @@ fn build_app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let green_theme_item = CheckMenuItem::with_id(
         app,
         "theme_green",
-        "\u{4e3b}\u{9898}\u{ff1a}\u{7eff}\u{8272}",
+        "\u{4e3b}\u{9898}\u{ff1a}青林",
         true,
         stored_settings.theme == "green",
         None::<&str>,

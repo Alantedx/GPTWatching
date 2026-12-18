@@ -17,9 +17,11 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: npx tauri build --no-bundle
+      - run: npx tauri build --bundles nsis
       - uses: actions/upload-artifact@v4
         with:
           name: CodexInfo-Windows
-          path: src-tauri/target/release/codex-info.exe
+          path: |
+            src-tauri/target/release/codex-info.exe
+            src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error

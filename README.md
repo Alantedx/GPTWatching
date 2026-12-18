@@ -1,16 +1,16 @@
-# CodexInfo · Alantedx 分支
+# CodexInfo · Alantedx
 
-基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。分支 v1.0.44 的便携版可在 [Windows checks](https://github.com/Alantedx/CodexInfo/actions/workflows/check.yml) 成功运行后下载 CodexInfo-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
+基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。独立维护版 v1.0.45 的安装包和便携版可在 [Windows checks](https://github.com/Alantedx/CodexInfo/actions/workflows/check.yml) 成功运行后下载 CodexInfo-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
 
 - 同一时长的 Codex 重置时间允许前后 60 秒漂移。额度回落时显示累计增长，不参与排名。
 - 按 [GPT-6.3 Astra 标准短上下文价格](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 估算，实际账单可能因上下文长度、缓存策略及服务等级而不同。
-- 使用系统字体，降低背景模糊，隐藏窗口暂停界面轮询。原生采样器仍在运行。
+- 使用系统字体，移除背景模糊，隐藏窗口暂停界面轮询。原生采样器仍在运行。
 
 中文 | [English](README.en.md)
 
 CodexInfo 是一个 Windows 桌面用量组件，可切换显示 Codex 与 Claude Code 的 5 小时、7 天用量、重置时间、Token 用量和 API 等价成本，并按真实额度窗口对比本周期与上周期。
 
-界面使用黑色半透明玻璃质感、橙色高亮和系统字体。应用默认只显示任务栏悬浮条，鼠标移入悬浮条时会在任务栏上方弹出完整组件，鼠标移出悬浮条和组件范围后自动收起。
+界面使用星夜或青林配色，双环分别呈现短期与每周剩余额度。应用默认只显示任务栏悬浮条，鼠标移入悬浮条时会在任务栏上方弹出完整组件，鼠标移出悬浮条和组件范围后自动收起。
 
 ## 功能
 
