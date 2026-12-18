@@ -2433,10 +2433,25 @@ fn expanded_position_anchor(
         .max(work_left + edge_gap)
         .min((work_right - target_width - edge_gap).max(work_left + edge_gap));
     let hover_owned = app.state::<AppState>().hover_component_visible.load(Ordering::Relaxed);
-    let y = popup_resize_top(current_position.y, current_position.y + current_size.height as i32,
-        target_height, work_top + edge_gap, work_bottom, top_taskbar || hover_owned);
-
+    // Use the same fixed screen edge on show and resize, even if the last resize is pending.
+    let y = if hover_owned {
+        hover_popup_top(&monitor, target_height)
+    } else {
+        popup_resize_top(current_position.y, current_position.y + current_size.height as i32,
+            target_height, work_top + edge_gap, work_bottom, top_taskbar)
+    };
     Some(tauri::PhysicalPosition::new(x, y))
+}
+
+fn hover_popup_top(monitor: &tauri::Monitor, height: i32) -> i32 {
+    let work = monitor.work_area();
+    let gap = (DOCK_EDGE_GAP * monitor.scale_factor()).round() as i32;
+    let top = work.position.y + gap;
+    let bottom = work.position.y + work.size.height as i32;
+    let top_taskbar = work.position.y - monitor.position().y > gap;
+    let bottom_taskbar = monitor.position().y + monitor.size().height as i32 - bottom > gap;
+    let anchor = if bottom_taskbar { bottom } else { bottom - gap };
+    popup_resize_top(top, anchor, height, top, bottom, top_taskbar)
 }
 
 fn popup_resize_top(top: i32, bottom: i32, height: i32, work_top: i32, work_bottom: i32, keep_top: bool) -> i32 {
@@ -2449,7 +2464,18 @@ mod popup_position_tests {
     use super::popup_resize_top;
 
     #[test]
-    fn collapsing_an_interactive_popup_keeps_its_header_under_the_pointer() {
+    fn bottom_popup_stays_attached_after_switching_to_shorter_content() {
+        for bottom in [1530, -48] {
+            let mut top = bottom - 1200;
+            for height in [705, 1200, 705, 900, 705] {
+                top = popup_resize_top(top, bottom, height, bottom - 1500, bottom, false);
+                assert_eq!(top + height, bottom);
+            }
+        }
+    }
+
+    #[test]
+    fn resize_preserves_the_selected_taskbar_edge() {
         assert_eq!(popup_resize_top(583, 1392, 470, 4, 1392, true), 583);
         assert_eq!(popup_resize_top(583, 1392, 470, 4, 1392, false), 922);
     }
@@ -2540,19 +2566,10 @@ fn hide_main_component(app: &AppHandle, state: &AppState) {
 fn hover_component_position(app: &AppHandle, window: &WebviewWindow) -> Option<tauri::PhysicalPosition<i32>> {
     let monitor = target_monitor(app)?;
     let work_area = monitor.work_area();
-    let monitor_position = monitor.position();
-    let monitor_size = monitor.size();
     let size = window.outer_size().ok()?;
     let work_left = work_area.position.x;
-    let work_top = work_area.position.y;
     let work_right = work_left + work_area.size.width as i32;
-    let work_bottom = work_top + work_area.size.height as i32;
-    let monitor_top = monitor_position.y;
-    let monitor_bottom = monitor_top + monitor_size.height as i32;
     let edge_gap = (DOCK_EDGE_GAP * monitor.scale_factor()).round() as i32;
-    let bottom_taskbar = monitor_bottom - work_bottom > edge_gap;
-    let top_taskbar = work_top - monitor_top > edge_gap;
-
     let fallback_x = work_right - size.width as i32 - edge_gap;
     let dock_right = app
         .get_webview_window("dock")
@@ -2565,15 +2582,7 @@ fn hover_component_position(app: &AppHandle, window: &WebviewWindow) -> Option<t
     let x = (dock_right - size.width as i32)
         .max(work_left + edge_gap)
         .min(fallback_x.max(work_left + edge_gap));
-    let y = if top_taskbar {
-        work_top + edge_gap
-    } else if bottom_taskbar {
-        work_bottom - size.height as i32
-    } else {
-        work_bottom - size.height as i32 - edge_gap
-    }
-    .max(work_top + edge_gap);
-
+    let y = hover_popup_top(&monitor, size.height as i32);
     Some(tauri::PhysicalPosition::new(x, y))
 }
 
