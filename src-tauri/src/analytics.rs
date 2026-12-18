@@ -209,142 +209,57 @@ fn same_cycle_end(left: DateTime<Utc>, right: DateTime<Utc>, provider: &str) -> 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ProviderComparison {
-    start_at: String,
-    end_at: String,
-    codex: ProviderPeriod,
-    claude: ProviderPeriod,
+    days: Vec<DayUsage>,
+    updated_at: String,
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ProviderPeriod {
-    plan_name: Option<String>,
-    quota_from: String,
-    quota_until: String,
-    endpoint_skew_seconds: i64,
-    used_from_percent: f64,
-    used_until_percent: f64,
-    consumed_percent: Option<f64>,
-    percent_per_hour: Option<f64>,
-    quota_drops: usize,
-    trend: Vec<QuotaPoint>,
+struct DayUsage {
+    date: String,
+    codex: Option<f64>,
+    dsh: Option<f64>,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct QuotaPoint {
-    at: String,
-    used_percent: f64,
-}
-
-struct WeeklyReadings<'a> {
-    window_id: String,
-    points: Vec<&'a Observation>,
-    plan_name: Option<&'a str>,
-}
-
-fn weekly_readings<'a>(history: &'a History, provider: &str, now: DateTime<Utc>) -> Result<WeeklyReadings<'a>, String> {
-    let observations = history.observations.get(provider)
-        .ok_or_else(|| format!("{provider} 尚无周额度历史"))?;
-    let latest = observations.last().ok_or_else(|| format!("{provider} 尚无周额度历史"))?;
-    let window = latest.windows.iter().find(|window| window.window_duration_mins == 10_080)
-        .ok_or_else(|| format!("{provider} 尚未提供周额度窗口"))?;
-    let reset = DateTime::parse_from_rfc3339(&window.reset_at)
-        .map_err(|_| format!("{provider} 尚未提供周额度重置时间"))?.with_timezone(&Utc);
-    if reset <= now { return Err(format!("{provider} 等待本周第一条额度读数")); }
-    let points = observations.iter().filter(|point| {
-        point.at >= reset - Duration::days(7) && point.at < reset && point.windows.iter().any(|candidate| {
-            candidate.id == window.id && candidate.window_duration_mins == 10_080
-                && DateTime::parse_from_rfc3339(&candidate.reset_at)
-                    .is_ok_and(|end| same_cycle_end(end.with_timezone(&Utc), reset, provider))
-        })
-    }).collect::<Vec<_>>();
-    if points.len() < 2 { return Err(format!("{provider} 本周额度采样不足，等待至少两次读数")); }
-    Ok(WeeklyReadings { window_id: window.id.clone(), points, plan_name: latest.plan_name.as_deref() })
-}
-
-pub(super) fn compare_providers(
-    root: &Path,
-    history: &mut History,
-) -> Result<ProviderComparison, String> {
-    load_observations(history, "codex", &root.join("quota-history-codex.jsonl"))?;
-    load_observations(history, "claude", &root.join("quota-history-claude.jsonl"))?;
-    compare_recorded_providers(history, Utc::now())
-}
-
-fn compare_recorded_providers(
-    history: &History,
-    now: DateTime<Utc>,
-) -> Result<ProviderComparison, String> {
-    let gpt = weekly_readings(history, "codex", now)?;
-    let cl = weekly_readings(history, "claude", now)?;
-    let (start, end) = common_bounds(&gpt, &cl)?;
-    Ok(ProviderComparison {
-        start_at: start.to_rfc3339(), end_at: end.to_rfc3339(),
-        codex: compare_period(&gpt, start, end)?,
-        claude: compare_period(&cl, start, end)?,
-    })
-}
-
-fn common_bounds(left: &WeeklyReadings<'_>, right: &WeeklyReadings<'_>) -> Result<(DateTime<Utc>, DateTime<Utc>), String> {
-    let (mut i, mut j) = (0, 0);
-    let (mut latest_left, mut latest_right) = (None, None);
-    let mut first = None;
-    let mut end = None;
-    while i < left.points.len() || j < right.points.len() {
-        let at = match (left.points.get(i), right.points.get(j)) {
-            (Some(a), Some(b)) => a.at.min(b.at),
-            (Some(a), None) => a.at,
-            (None, Some(b)) => b.at,
-            (None, None) => unreachable!(),
-        };
-        while left.points.get(i).is_some_and(|point| point.at <= at) {
-            latest_left = Some(left.points[i].at);
-            i += 1;
-        }
-        while right.points.get(j).is_some_and(|point| point.at <= at) {
-            latest_right = Some(right.points[j].at);
-            j += 1;
-        }
-        let (Some(a), Some(b)) = (latest_left, latest_right) else { continue };
-        if at - a > Duration::minutes(3) || at - b > Duration::minutes(3) { continue; }
-        match first {
-            None => first = Some((at, a, b)),
-            Some((_, first_a, first_b)) if a > first_a && b > first_b => end = Some(at),
-            _ => {},
+fn dsh_days(raw: &[u8]) -> Result<HashMap<String, f64>, String> {
+    let invalid = "DSH 用量缓存格式异常，请更新 DSH 统计后重试";
+    let cache: serde_json::Value = serde_json::from_slice(raw).map_err(|_| invalid)?;
+    if cache["version"] != 4 {
+        return Err("暂仅支持 DSH v4 用量缓存".into());
+    }
+    let mut days = HashMap::new();
+    for session in cache["sessions"].as_object().ok_or(invalid)?.values() {
+        for (day, entry) in session["days"].as_object().ok_or(invalid)? {
+            chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|_| invalid)?;
+            for field in ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens"] {
+                *days.entry(day.clone()).or_insert(0.0) +=
+                    entry["totals"][field].as_u64().ok_or(invalid)? as f64;
+            }
         }
     }
-    match (first, end) {
-        (Some((start, _, _)), Some(end)) => Ok((start, end)),
-        _ => Err("尚无两组可对齐的周额度读数，等待共同采样".into()),
+    Ok(days)
+}
+
+pub(super) fn compare_providers(samples: &[TokenUsageSample]) -> Result<ProviderComparison, String> {
+    let path = dirs::home_dir().ok_or("无法定位用户目录")?.join(".dsh/storages/usage-cache.json");
+    let file = fs::File::open(path).map_err(|_| "未找到可读的 DSH 统计，请先在 DSH 中打开用量页")?;
+    let updated = file.metadata().and_then(|m| m.modified()).map_err(|_| "无法读取 DSH 更新时间")?;
+    let raw = std::io::read_to_string(file).map_err(|_| "读取 DSH 统计失败")?;
+    let dsh = dsh_days(raw.as_bytes())?;
+    let today = chrono::Local::now().date_naive();
+    let mut days: Vec<_> = (0..7).map(|offset| {
+        let date = (today - Duration::days(offset)).to_string();
+        DayUsage { dsh: dsh.get(&date).copied(), date, codex: None }
+    }).collect();
+    for sample in samples {
+        let Some(total) = sample.token_usage.total else { continue };
+        let at = DateTime::parse_from_rfc3339(&sample.timestamp).map_err(|_| "Codex 记录时间无效")?;
+        let offset = (today - at.with_timezone(&chrono::Local).date_naive()).num_days();
+        if let Some(day) = days.get_mut(offset as usize) {
+            *day.codex.get_or_insert(0.0) += total;
+        }
     }
+    Ok(ProviderComparison { days, updated_at: DateTime::<Utc>::from(updated).to_rfc3339() })
 }
-
-fn compare_period(
-    readings: &WeeklyReadings<'_>, start: DateTime<Utc>, end: DateTime<Utc>,
-) -> Result<ProviderPeriod, String> {
-    let first = readings.points.iter().rposition(|point| point.at <= start).expect("common start has prior reading");
-    let last = readings.points.iter().rposition(|point| point.at <= end).expect("common end has prior reading");
-    let from = readings.points[first].at;
-    let until = readings.points[last].at;
-    let skew = (start - from).num_seconds().max((end - until).num_seconds());
-    if skew > 180 || from >= until { return Err("共同区间端点缺少 3 分钟内的额度读数，暂不能比较".into()); }
-    let trend = readings.points[first..=last].iter().map(|point| {
-        let window = point.windows.iter().find(|window| window.id == readings.window_id && window.window_duration_mins == 10_080)
-            .expect("weekly reading has a weekly window");
-        QuotaPoint { at: point.at.to_rfc3339(), used_percent: window.used * 100.0 / window.total }
-    }).collect::<Vec<_>>();
-    let used_from_percent = trend.first().expect("two readings").used_percent;
-    let used_until_percent = trend.last().expect("two readings").used_percent;
-    let quota_drops = trend.windows(2).filter(|pair| pair[1].used_percent < pair[0].used_percent).count();
-    let consumed_percent = (quota_drops == 0).then_some(used_until_percent - used_from_percent);
-    let hours = (end - start).num_milliseconds() as f64 / 3_600_000.0;
-    Ok(ProviderPeriod { plan_name: readings.plan_name.map(str::to_owned), quota_from: from.to_rfc3339(),
-        quota_until: until.to_rfc3339(), endpoint_skew_seconds: skew, used_from_percent,
-        used_until_percent, consumed_percent, percent_per_hour: consumed_percent.map(|used| used / hours),
-        quota_drops, trend })
-}
-
 fn summarize(
     start: DateTime<Utc>,
     end: DateTime<Utc>,
@@ -683,144 +598,68 @@ mod tests {
         DateTime::parse_from_rfc3339(value).unwrap().with_timezone(&Utc)
     }
 
-    fn comparison_fixture(reset: &str, readings: &[(&str, f64)]) -> Vec<Observation> {
-        readings.iter().map(|(time, used)| serde_json::from_value(json!({
-            "at":time,"windows":[{"id":"weekly","label":"周用量","used":used,"total":100,"resetAt":reset,"windowDurationMins":10080}]
-        })).unwrap()).collect()
+    #[test]
+    fn dsh_days_sums_four_fields_across_sessions_per_day() {
+        let raw = json!({
+            "version": 4,
+            "sessions": {
+                "abc": {
+                    "days": {
+                        "2026-12-18": {"totals": {"inputTokens": 1, "outputTokens": 2, "cacheReadTokens": 3, "cacheWriteTokens": 4}},
+                        "2026-12-19": {"totals": {"inputTokens": 10, "outputTokens": 20, "cacheReadTokens": 30, "cacheWriteTokens": 40}}
+                    }
+                },
+                "xyz": {
+                    "days": {
+                        "2026-12-18": {"totals": {"inputTokens": 100, "outputTokens": 200, "cacheReadTokens": 300, "cacheWriteTokens": 400}}
+                    }
+                }
+            }
+        });
+        let days = dsh_days(raw.to_string().as_bytes()).unwrap();
+        assert_eq!(days.len(), 2);
+        assert_eq!(days["2026-12-18"], 1010.0);
+        assert_eq!(days["2026-12-19"], 100.0);
     }
 
     #[test]
-    fn cross_provider_uses_common_interval_despite_different_weekly_resets() {
-        let gpt_points = comparison_fixture("2026-10-30T00:00:00Z", &[
-            ("2026-10-24T00:00:00Z", 10.0), ("2026-10-24T01:00:00Z", 12.0), ("2026-10-24T02:00:00Z", 14.0)]);
-        let cl_points = comparison_fixture("2026-10-31T00:00:00Z", &[
-            ("2026-10-24T00:01:00Z", 20.0), ("2026-10-24T01:59:00Z", 21.0), ("2026-10-24T02:01:00Z", 22.0)]);
-        let mut history = History::default();
-        history.observations.insert("codex".into(), gpt_points);
-        history.observations.insert("claude".into(), cl_points);
-        let result = compare_recorded_providers(&history, at("2026-10-24T04:00:00Z")).unwrap();
-        assert_eq!(at(&result.start_at), at("2026-10-24T00:01:00Z"));
-        assert_eq!(at(&result.end_at), at("2026-10-24T02:01:00Z"));
-        assert_eq!(result.codex.consumed_percent, Some(4.0));
-        assert_eq!(result.claude.consumed_percent, Some(2.0));
-        assert_eq!(result.codex.percent_per_hour, Some(2.0));
-        assert_eq!(result.claude.percent_per_hour, Some(1.0));
-        assert_eq!(result.codex.trend.len(), 3);
-        assert_eq!(result.claude.trend[0].used_percent, 20.0);
-        assert_eq!(result.codex.endpoint_skew_seconds, 60);
-        assert_eq!(result.claude.endpoint_skew_seconds, 0);
+    fn dsh_days_empty_days_produces_no_zero_entries() {
+        let raw = json!({
+            "version": 4,
+            "sessions": {
+                "abc": {"days": {}},
+                "xyz": {"days": {}}
+            }
+        });
+        let days = dsh_days(raw.to_string().as_bytes()).unwrap();
+        assert!(days.is_empty());
     }
 
     #[test]
-    fn cross_provider_pairs_latest_readings_after_a_polling_gap() {
-        let gpt_points = comparison_fixture("2026-10-30T00:00:00Z", &[
-            ("2026-10-24T00:00:00Z", 10.0), ("2026-10-24T02:00:00Z", 12.0)]);
-        let cl_points = comparison_fixture("2026-10-31T00:00:00Z", &[
-            ("2026-10-24T00:01:00Z", 20.0), ("2026-10-24T02:01:00Z", 21.0)]);
-        let mut history = History::default();
-        history.observations.insert("codex".into(), gpt_points);
-        history.observations.insert("claude".into(), cl_points);
-        let result = compare_recorded_providers(&history, at("2026-10-24T04:00:00Z")).unwrap();
-        assert_eq!(at(&result.end_at), at("2026-10-24T02:01:00Z"));
-        assert_eq!(result.claude.endpoint_skew_seconds, 0);
-        assert_eq!(result.codex.endpoint_skew_seconds, 60);
-    }
+    fn dsh_days_rejects_missing_or_negative_totals() {
+        let missing = json!({
+            "version": 4,
+            "sessions": {
+                "abc": {
+                    "days": {
+                        "2026-12-18": {"totals": {"inputTokens": 1, "outputTokens": 2, "cacheReadTokens": 3}}
+                    }
+                }
+            }
+        });
+        assert!(dsh_days(missing.to_string().as_bytes()).is_err());
 
-    #[test]
-    fn cross_provider_opens_existing_history_without_live_snapshots() {
-        let root = std::env::temp_dir().join(format!("codexinfo-comparison-{}", std::process::id()));
-        fs::create_dir_all(&root).unwrap();
-        let now = Utc::now();
-        let start = (now - Duration::minutes(60)).to_rfc3339();
-        let end = (now - Duration::minutes(30)).to_rfc3339();
-        let reset = (now + Duration::days(1)).to_rfc3339();
-        for (provider, readings) in [("codex", [10.0, 11.0]), ("claude", [20.0, 22.0])] {
-            let points = comparison_fixture(&reset, &[(&start, readings[0]), (&end, readings[1])]);
-            let contents = points.iter().map(|point| serde_json::to_string(point).unwrap()).collect::<Vec<_>>().join("\n");
-            fs::write(root.join(format!("quota-history-{provider}.jsonl")), contents).unwrap();
-        }
-        let result = compare_providers(&root, &mut History::default()).unwrap();
-        assert_eq!(at(&result.start_at), at(&start));
-        assert_eq!(at(&result.end_at), at(&end));
-        assert_eq!(result.claude.consumed_percent, Some(2.0));
-        assert_eq!(result.claude.trend.len(), 2);
-        assert_eq!(result.claude.plan_name, None);
-        fs::remove_file(root.join("quota-history-codex.jsonl")).unwrap();
-        fs::remove_file(root.join("quota-history-claude.jsonl")).unwrap();
-        fs::remove_dir(root).unwrap();
-    }
-
-    #[test]
-    fn cross_provider_skips_an_unpaired_prefix_and_handles_alternating_polls() {
-        let gpt_points = comparison_fixture("2026-10-30T00:00:00Z", &[
-            ("2026-10-24T00:00:00Z", 1.0), ("2026-10-24T02:00:00Z", 10.0),
-            ("2026-10-24T02:02:00Z", 11.0), ("2026-10-24T02:04:00Z", 12.0)]);
-        let cl_points = comparison_fixture("2026-10-31T00:00:00Z", &[
-            ("2026-10-24T01:00:00Z", 1.0), ("2026-10-24T02:01:00Z", 10.0),
-            ("2026-10-24T02:03:00Z", 11.0), ("2026-10-24T02:05:00Z", 12.0)]);
-        let mut history = History::default();
-        history.observations.insert("codex".into(), gpt_points);
-        history.observations.insert("claude".into(), cl_points);
-        for (provider, time) in [("codex", "2026-10-24T02:06:00Z"), ("claude", "2026-10-24T02:07:00Z")] {
-            let result = compare_recorded_providers(&history, at("2026-10-24T04:00:00Z")).unwrap();
-            assert_eq!(at(&result.start_at), at("2026-10-24T02:01:00Z"));
-            assert!(result.codex.endpoint_skew_seconds <= 180);
-            assert!(result.claude.endpoint_skew_seconds <= 180);
-            let observations = history.observations.get_mut(provider).unwrap();
-            let mut next = observations.last().unwrap().clone();
-            next.at = at(time);
-            observations.push(next);
-        }
-        let result = compare_recorded_providers(&history, at("2026-10-24T04:00:00Z")).unwrap();
-        assert_eq!(at(&result.end_at), at("2026-10-24T02:07:00Z"));
-    }
-
-    #[test]
-    fn cross_provider_does_not_relax_alignment_for_unpaired_histories() {
-        let gpt_points = comparison_fixture("2026-10-30T00:00:00Z", &[
-            ("2026-10-24T00:00:00Z", 10.0), ("2026-10-24T00:01:00Z", 12.0)]);
-        let cl_points = comparison_fixture("2026-10-31T00:00:00Z", &[
-            ("2026-10-24T02:00:00Z", 20.0), ("2026-10-24T02:01:00Z", 21.0)]);
-        let mut history = History::default();
-        history.observations.insert("codex".into(), gpt_points);
-        history.observations.insert("claude".into(), cl_points);
-        assert!(compare_recorded_providers(&history, at("2026-10-24T04:00:00Z")).err().unwrap().contains("共同采样"));
-    }
-
-    #[test]
-    fn cross_provider_preserves_quota_drops_without_ranking_them() {
-        let points = comparison_fixture("2026-10-30T00:00:00Z", &[
-            ("2026-10-24T00:00:00Z", 10.0), ("2026-10-24T00:01:00Z", 5.0), ("2026-10-24T00:02:00Z", 8.0)]);
-        let mut history = History::default();
-        history.observations.insert("codex".into(), points);
-        let readings = weekly_readings(&history, "codex", at("2026-10-24T04:00:00Z")).unwrap();
-        let result = compare_period(&readings, readings.points[0].at, readings.points[2].at).unwrap();
-        assert_eq!(result.quota_drops, 1);
-        assert_eq!(result.consumed_percent, None);
-        assert_eq!(result.percent_per_hour, None);
-        assert_eq!(result.trend[1].used_percent, 5.0);
-        let valid = compare_period(&readings, readings.points[1].at, readings.points[2].at).unwrap();
-        assert_eq!(valid.consumed_percent, Some(3.0));
-    }
-
-    #[test]
-    fn quota_comparison_requires_no_token_records_and_preserves_real_zero_usage() {
-        let points = comparison_fixture("2026-10-30T00:00:00Z", &[
-            ("2026-10-24T02:00:00Z", 10.0), ("2026-10-24T03:00:00Z", 12.0)]);
-        let mut history = History::default();
-        history.observations.insert("claude".into(), points);
-        let readings = weekly_readings(&history, "claude", at("2026-10-24T04:00:00Z")).unwrap();
-        let result = compare_period(&readings, readings.points[0].at, readings.points[1].at).unwrap();
-        assert_eq!(result.consumed_percent, Some(2.0));
-        assert_eq!(result.percent_per_hour, Some(2.0));
-        assert_eq!(result.used_from_percent, 10.0);
-        assert_eq!(result.used_until_percent, 12.0);
-        let points = comparison_fixture("2026-10-30T00:00:00Z", &[
-            ("2026-10-24T02:00:00Z", 10.0), ("2026-10-24T03:00:00Z", 10.0)]);
-        let readings = WeeklyReadings { window_id: "weekly".into(), points: points.iter().collect(), plan_name: None };
-        let zero = compare_period(&readings, readings.points[0].at, readings.points[1].at).unwrap();
-        assert_eq!(zero.consumed_percent, Some(0.0));
-        assert_eq!(zero.percent_per_hour, Some(0.0));
+        let negative = json!({
+            "version": 4,
+            "sessions": {
+                "abc": {
+                    "days": {
+                        "2026-12-18": {"totals": {"inputTokens": -1, "outputTokens": 2, "cacheReadTokens": 3, "cacheWriteTokens": 4}}
+                    }
+                }
+            }
+        });
+        assert!(dsh_days(negative.to_string().as_bytes()).is_err());
     }
 
     #[test]

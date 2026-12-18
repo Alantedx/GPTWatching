@@ -80,24 +80,9 @@ export type CycleComparison = {
   previous: CycleSummary | null;
 };
 
-export type ProviderPeriod = {
-  planName: string | null;
-  quotaFrom: string;
-  quotaUntil: string;
-  endpointSkewSeconds: number;
-  usedFromPercent: number;
-  usedUntilPercent: number;
-  consumedPercent: number | null;
-  percentPerHour: number | null;
-  quotaDrops: number;
-  trend: Array<{ at: string; usedPercent: number }>;
-};
-
 export type ProviderComparison = {
-  startAt: string;
-  endAt: string;
-  codex: ProviderPeriod;
-  claude: ProviderPeriod;
+  updatedAt: string;
+  days: Array<{ date: string; codex: number | null; dsh: number | null }>;
 };
 
 export type AppSettings = {

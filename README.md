@@ -1,6 +1,6 @@
 # GPTWatching · Alantedx
 
-基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。独立维护版 v1.0.47 的安装包和便携版可在 [Windows checks](https://github.com/Alantedx/GPTWatching/actions/workflows/check.yml) 成功运行后下载 GPTWatching-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
+基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。独立维护版 v1.0.48 的安装包和便携版可在 [Windows checks](https://github.com/Alantedx/GPTWatching/actions/workflows/check.yml) 成功运行后下载 GPTWatching-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
 
 - 同一时长的 Codex 重置时间允许前后 60 秒漂移。额度回落时显示累计增长，不参与排名。
 - 按 [GPT-6.3 Astra 标准短上下文价格](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 估算，实际账单可能因上下文长度、缓存策略及服务等级而不同。
@@ -54,7 +54,7 @@ GPTWatching 优先读取本机 Codex 的真实数据：
 
 ### Claude Code 接入
 
-Claude 监控默认关闭。接入后，在 GPTWatching 的显示设置中开启「启用 Claude 监控」才会采集额度与 Code Token。关闭后切回 Codex，隐藏 Claude 和轮播入口，并保留本地历史供同周期对比。
+Claude 监控默认关闭。接入后，在 GPTWatching 的显示设置中开启「启用 Claude 监控」才会采集额度与 Code Token。关闭后切回 Codex，隐藏 Claude 和轮播入口，并保留本地历史。
 
 1. 在 Claude 桌面版打开 Code 页，或安装终端版 Claude Code。桌面版内置 Claude Code 需至少 v2.1.286，终端版需至少 v2.1.287。
 2. 启动新版本 GPTWatching，打开“显示设置”，点击“接入 Claude Code”。组件通过 Claude 官方 CLI 安装本地 `codexinfo-usage` 插件；支持普通桌面版及 Microsoft Store 版的内置 CLI，终端版需可从 PATH 找到 `claude.exe`。
@@ -80,9 +80,9 @@ Claude 监控默认关闭。接入后，在 GPTWatching 的显示设置中开启
 
 定价来源：[OpenAI](https://developers.openai.com/api/docs/pricing)、[Claude](https://platform.claude.com/docs/en/about-claude/pricing)。
 
-弹窗的「Codex / Claude 同周期」从本地历史比较真实账号周额度。打开图表只读取已有数据。两边当前周额度历史中取首末有效配对点，比较同一时段各自消耗的周额度百分点及每小时平均耗额；折线从各自起点归零，直观看出消耗过程。每个端点的读数偏差须在 3 分钟内，两边各须有至少两次不同读数。周窗口不按自然周对齐，也不混入另一轮重置；额度回落时保留起止读数和回落次数，该区间不判断高低。零消耗只有在真实起止读数相同时才显示。
+「用量对比 → Codex / DSH」按本地日期对比今天、昨天或近 7 天的 Token 合计。Codex 使用本机会话增量，DSH 使用 ~/.dsh/storages/usage-cache.json v4 中的每日输入、输出及缓存读写。缓存可能滞后，缺失日期不补零。
 
-「同周期对比」按钮位于弹窗顶部，一次点击打开独立图表弹层。Codex / Claude 对比使用大号耗额数值和阶梯折线；超过 3 分钟的采样间断以虚线连接，不推测间断内的消耗时刻。数据和说明默认折叠，主视图不再堆缺失 Token 的指标。账号额度包含 Claude Projects、普通聊天和跨设备消耗，比较结果表达各自真实使用强度，不代表相同任务的模型效率或套餐总容量。「本周期 / 上周期」仍保留单个平台的 Token、API 成本及单位耗额柱状图，不用额度百分比反推 Token。
+「本周期 / 上周期」继续展示当前平台的额度、Token 和 API 成本。
 
 额度历史由 Rust 后台采样线程维护：应用启动立即读取 Codex 和 Claude，此后每 30 秒轮询两边，与当前来源、窗口是否展开及是否位于前台无关。采样复用原有账号读取、Codex 60 秒查询缓存和额度历史去重，不因增加后台任务重复请求。Claude 桥接按至少 30 分钟的共享查询间隔提供账号读数，遇到 429 会等到冷却结束再尝试查询；未更新或失败时保留真实错误，不补零。退出应用会通知采样线程停止并等待当前读取结束；关闭或隐藏用量弹窗不会停止记录。
 

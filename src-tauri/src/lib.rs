@@ -2204,10 +2204,8 @@ fn load_usage_snapshot(app: &AppHandle, provider: UsageProvider, include_tokens:
 #[tauri::command]
 async fn get_usage_comparison(app: AppHandle) -> Result<analytics::ProviderComparison, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
-        let state = app.state::<AppState>();
-        let mut history = state.analytics_history.lock().map_err(|error| error.to_string())?;
-        analytics::compare_providers(&root, &mut history)
+        let (_, samples) = find_session_usage(&app.state::<AppState>())?;
+        analytics::compare_providers(&samples)
     }).await.map_err(|error| format!("同周期对比任务失败: {error}"))?
 }
 

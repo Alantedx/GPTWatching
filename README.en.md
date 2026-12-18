@@ -8,6 +8,8 @@ The UI uses a dark palette, dual quota rings and system fonts. By default, the a
 
 ## Features
 
+- Codex / DSH compares locally recorded tokens by calendar day using the DSH v4 usage cache. Missing days are excluded. The cache timestamp shows how fresh the DSH totals are.
+
 - 5-hour and 7-day usage: remaining percentage, used ratio, and reset time.
 - Taskbar dock: one 5-hour gauge and a weekly fill icon with a reset countdown and exact time on hover, configurable from the context menu.
 - Hover widget: opens from the dock, collapses automatically, and remembers the previous expanded state.
