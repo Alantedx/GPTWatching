@@ -113,6 +113,18 @@ fn load_observations<'a>(
     }
 }
 
+// Refreshes need timestamps and quota windows, not owned copies of history or plan names.
+struct QuotaPoint<'a> {
+    at: DateTime<Utc>,
+    windows: &'a [UsageWindow],
+}
+
+impl<'a> From<&'a Observation> for QuotaPoint<'a> {
+    fn from(observation: &'a Observation) -> Self {
+        Self { at: observation.at, windows: &observation.windows }
+    }
+}
+
 pub(super) fn enrich(
     root: &Path,
     history: &mut History,
@@ -122,29 +134,19 @@ pub(super) fn enrich(
     record_snapshot(root, history, snapshot)?;
     let provider = snapshot.provider.label().to_lowercase();
     let observations = history.observations.get(&provider).expect("history initialized");
-    let mut points = observations.clone();
+    let mut points: Vec<_> = observations.iter().map(QuotaPoint::from).collect();
+    let mut timed_samples = Vec::with_capacity(samples.len());
     for sample in samples {
-        if sample.windows.is_empty() {
-            continue;
-        }
         let at = DateTime::parse_from_rfc3339(&sample.timestamp)
             .map_err(|error| error.to_string())?
             .with_timezone(&Utc);
-        points.push(Observation {
-            at,
-            windows: sample.windows.clone(),
-            plan_name: None,
-        });
+        timed_samples.push((at, sample));
+        if !sample.windows.is_empty() {
+            points.push(QuotaPoint { at, windows: &sample.windows });
+        }
     }
+    // Stable sorting keeps historical readings first when sample timestamps tie.
     points.sort_by_key(|point| point.at);
-    let mut timed_samples = samples
-        .iter()
-        .map(|sample| {
-            DateTime::parse_from_rfc3339(&sample.timestamp)
-                .map(|at| (at.with_timezone(&Utc), sample))
-                .map_err(|error| error.to_string())
-        })
-        .collect::<Result<Vec<_>, _>>()?;
     timed_samples.sort_by_key(|(at, _)| *at);
     snapshot.cycle_comparisons = snapshot
         .windows
@@ -264,7 +266,7 @@ fn summarize(
     start: DateTime<Utc>,
     end: DateTime<Utc>,
     duration: u64,
-    points: &[Observation],
+    points: &[QuotaPoint<'_>],
     samples: &[(DateTime<Utc>, &TokenUsageSample)],
     provider: &str,
 ) -> CycleSummary {
@@ -289,16 +291,22 @@ fn summarize(
             unknown.insert(sample.model.clone());
         }
     }
-    let readings = points
+    // Points and samples share the same half-open cycle bounds.
+    let from = points.partition_point(|point| point.at < start);
+    let until = points.partition_point(|point| point.at < end);
+    let readings = points[from..until]
         .iter()
-        .filter(|point| point.at >= start && point.at < end)
         .filter_map(|point| {
             let window = point.windows.iter().find(|window| {
                 window.window_duration_mins == duration
                     && DateTime::parse_from_rfc3339(&window.reset_at)
                         .is_ok_and(|reset| same_cycle_end(reset.with_timezone(&Utc), end, provider))
             })?;
-            Some((point.at, window.used * 100.0 / window.total))
+            if window.total <= 0.0 {
+                return None;
+            }
+            let percent = window.used * 100.0 / window.total;
+            percent.is_finite().then_some((point.at, percent))
         })
         .collect::<Vec<_>>();
     let mut drops = 0;
@@ -551,6 +559,33 @@ mod tests {
         assert_eq!(comparison.previous.as_ref().unwrap().end_at, comparison.current.start_at);
     }
 
+    #[test]
+    fn enrichment_skips_missing_quota_capacity_without_losing_real_growth() {
+        let end = "2026-12-18T15:00:00Z";
+        let window = |used: u32, total: u32| json!([{"id":"five_hour","label":"5h",
+            "used":used,"total":total,"resetAt":end,"windowDurationMins":300}]);
+        let now = "2026-12-18T12:00:00Z";
+        let mut snapshot: UsageSnapshot = serde_json::from_value(json!({
+            "provider":"codex","planName":"Plus","subscriptionExpiresAt":"",
+            "windows":window(15, 100),"tokenUsage":empty_token_usage(),
+            "creditsRemaining":0,"creditsTotal":0,"resets":[],"updatedAt":now,
+            "sourcePath":"fixture","accountSource":"codexAppServer"
+        })).unwrap();
+        let mut history = History::default();
+        let points = [("2026-12-18T10:30:00Z", 10, 100), (now, 15, 100)].map(|(at, used, total)| {
+            serde_json::from_value(json!({"at":at,"windows":window(used, total)})).unwrap()
+        });
+        history.observations.insert("codex".into(), Vec::from(points));
+        let mut bad = sample("2026-12-18T11:00:00Z");
+        bad.windows = serde_json::from_value(window(1, 0)).unwrap();
+        enrich(Path::new("unused"), &mut history, &mut snapshot, &[bad]).unwrap();
+        let current = &snapshot.cycle_comparisons[0].current;
+        assert_eq!(current.observed_percent, 5.0);
+        assert_eq!(current.quota_drops, 0);
+        assert_eq!(current.sample_count, 1); // Only the quota reading is invalid.
+        assert_eq!(current.tokens_per_percent, Some(220_000.0));
+    }
+
     fn sample(at: &str) -> TokenUsageSample {
         TokenUsageSample {
             timestamp: at.into(),
@@ -700,7 +735,7 @@ mod tests {
             end - Duration::days(7),
             end,
             10080,
-            &points,
+            &points.iter().map(QuotaPoint::from).collect::<Vec<_>>(),
             &timed,
             "codex",
         );
@@ -736,7 +771,7 @@ mod tests {
         let records = [sample("2026-10-24T01:00:00Z"), sample("2026-10-24T02:00:00Z"), sample("2026-10-24T03:00:00Z")];
         let timed = records.iter().map(|sample| (DateTime::parse_from_rfc3339(&sample.timestamp).unwrap().with_timezone(&Utc), sample)).collect::<Vec<_>>();
         let end = DateTime::parse_from_rfc3339(end).unwrap().with_timezone(&Utc);
-        let summary = summarize(end - Duration::days(7), end, 10080, &points, &timed, "codex");
+        let summary = summarize(end - Duration::days(7), end, 10080, &points.iter().map(QuotaPoint::from).collect::<Vec<_>>(), &timed, "codex");
         assert_eq!(summary.observed_percent, 1.0);
         assert_eq!(summary.tokens_per_percent, Some(2_200_000.0));
         assert_eq!(summary.cost_per_percent_low, Some(4.1));
