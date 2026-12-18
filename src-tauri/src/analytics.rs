@@ -166,7 +166,8 @@ pub(super) fn enrich(
                         .ok()
                         .map(|time| time.with_timezone(&Utc))
                 })
-                .filter(|time| *time < end && !same_cycle_end(*time, end, &provider))
+                // Reset estimates can drift by minutes or days. Never compare overlapping usage.
+                .filter(|time| *time <= end - duration)
                 .max();
             Some(CycleComparison {
                 window_id: window.id.clone(),
@@ -610,6 +611,29 @@ mod tests {
         let first = DateTime::parse_from_rfc3339(readings[0].2).unwrap().with_timezone(&Utc);
         let last = DateTime::parse_from_rfc3339(readings[2].2).unwrap().with_timezone(&Utc);
         assert!(same_cycle_end(first, last, "codex"));
+    }
+
+    #[test]
+    fn previous_cycle_excludes_overlapping_reset_estimates() {
+        let windows = |end: &str| json!([{"id":"five_hour","label":"5h","used":21,"total":100,
+            "resetAt":end,"windowDurationMins":300}]);
+        let now = "2026-12-18T12:57:00Z";
+        let mut snapshot: UsageSnapshot = serde_json::from_value(json!({
+            "provider":"codex","planName":"Plus","subscriptionExpiresAt":"",
+            "windows":windows("2026-12-18T16:51:33Z"),"tokenUsage":empty_token_usage(),
+            "creditsRemaining":0,"creditsTotal":0,"resets":[],"updatedAt":now,
+            "sourcePath":"fixture","accountSource":"codexAppServer"
+        })).unwrap();
+        let mut history = History::default();
+        let points = [("2026-12-18T11:00:00Z","2026-12-18T11:51:33Z"),
+                      ("2026-12-18T12:12:00Z","2026-12-18T16:49:40Z"),
+                      (now,"2026-12-18T16:51:33Z")].into_iter()
+            .map(|(at, end)| serde_json::from_value(json!({"at":at,"windows":windows(end)})).unwrap())
+            .collect();
+        history.observations.insert("codex".into(), points);
+        enrich(Path::new("unused"), &mut history, &mut snapshot, &[]).unwrap();
+        let comparison = &snapshot.cycle_comparisons[0];
+        assert_eq!(comparison.previous.as_ref().unwrap().end_at, comparison.current.start_at);
     }
 
     fn sample(at: &str) -> TokenUsageSample {

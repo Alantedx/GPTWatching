@@ -1,6 +1,6 @@
 # GPTWatching · Alantedx
 
-基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。独立维护版 v1.0.46 的安装包和便携版可在 [Windows checks](https://github.com/Alantedx/GPTWatching/actions/workflows/check.yml) 成功运行后下载 GPTWatching-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
+基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。独立维护版 v1.0.47 的安装包和便携版可在 [Windows checks](https://github.com/Alantedx/GPTWatching/actions/workflows/check.yml) 成功运行后下载 GPTWatching-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
 
 - 同一时长的 Codex 重置时间允许前后 60 秒漂移。额度回落时显示累计增长，不参与排名。
 - 按 [GPT-6.3 Astra 标准短上下文价格](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 估算，实际账单可能因上下文长度、缓存策略及服务等级而不同。
