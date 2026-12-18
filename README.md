@@ -1,6 +1,6 @@
 # GPTWatching · Alantedx
 
-基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。独立维护版 v1.0.48 的安装包和便携版可在 [Windows checks](https://github.com/Alantedx/GPTWatching/actions/workflows/check.yml) 成功运行后下载 GPTWatching-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
+基于 [原项目](https://github.com/Fuck996/CodexInfo) v1.0.43。独立维护版 v1.0.50 的安装包和便携版可在 [Windows checks](https://github.com/Alantedx/GPTWatching/actions/workflows/check.yml) 成功运行后下载 GPTWatching-Windows 构建产物。解压后退出旧版再运行。未改变开机启动设置。
 
 - 同一时长的 Codex 重置时间允许前后 60 秒漂移。额度回落时显示累计增长，不参与排名。
 - 按 [GPT-6.3 Astra 标准短上下文价格](https://developers.openai.com/api/docs/models/gpt-6.3-astra) 估算，实际账单可能因上下文长度、缓存策略及服务等级而不同。
@@ -52,21 +52,9 @@ GPTWatching 优先读取本机 Codex 的真实数据：
 
 所有数据都来自本机 Codex / ChatGPT 登录状态和本地会话日志。没有可用数据时，应用会暴露错误，不会显示假数据。
 
-### Claude Code 接入
+### DSH 监控
 
-Claude 监控默认关闭。接入后，在 GPTWatching 的显示设置中开启「启用 Claude 监控」才会采集额度与 Code Token。关闭后切回 Codex，隐藏 Claude 和轮播入口，并保留本地历史。
-
-1. 在 Claude 桌面版打开 Code 页，或安装终端版 Claude Code。桌面版内置 Claude Code 需至少 v2.1.286，终端版需至少 v2.1.287。
-2. 启动新版本 GPTWatching，打开“显示设置”，点击“接入 Claude Code”。组件通过 Claude 官方 CLI 安装本地 `codexinfo-usage` 插件；支持普通桌面版及 Microsoft Store 版的内置 CLI，终端版需可从 PATH 找到 `claude.exe`。
-3. 通过官方 `claude auth login` 完成一次订阅账号登录。Desktop 与 CLI 的登录独立，授权码只填写在官方登录终端内。开启监控后，组件启动隐藏的官方 CLI 宿主，保持流式输入管道打开，账号额度查询至少间隔 30 分钟。Projects、网页和桌面聊天的消耗都属于同一账号额度。已有 Code 会话执行 `/reload-plugins` 后，其请求 Token 及模型仍通过 `turn.step` 采集。
-
-插件通过官方 Mods 的 `session.authorize` 获取不透明授权句柄，再由 Claude 宿主请求内置 `/api/oauth/usage` 账号额度接口，令牌留在 Claude 内，不会导出给插件或组件。只导出计数、时间、会话 / 请求标识和模型，不导出聊天文本及工具参数。多会话使用本地文件锁共享查询间隔，429 至少等满常规间隔和服务端 `Retry-After`，未提供有效等待时间时等待 1 小时；账号额度覆盖同一文件，请求 Token 按标识去重。移动免安装程序后应重新接入，以更新插件中的程序路径。
-
-后台宿主使用官方 `--print --input-format stream-json` 及 Mods，只加载本组件的额度插件，不发现项目配置或连接 MCP，不发模型请求。它沿用 CLI 的官方登录和已有网络环境配置，不读取或转存订阅凭据。宿主异常退出后最多每 2 分钟重试；组件退出时关闭输入管道并清理自有进程树，Windows Job Object 也会在组件异常退出时清理宿主。已有 Desktop 桥接和后台宿主共用原有账号读数与查询锁，不重复扣查询预算。账号查询失败会显示原因和时间，不回退到旧会话快照；超过 35 分钟未更新会提示等待后台重新采集。到期窗口不继续显示旧百分比，缺失窗口不补零。账号额度接口是 Claude 内置查询链路，尚无稳定的公开 API 契约，若字段或权限变化会明确报错。银行重置余额仍显示“尚未提供”；Codex 原有银行重置余额与到期详情保留。组件不执行银行重置。
-
-官方资料：[Mods](https://code.claude.com/docs/en/plugins/mods/overview)、[Mods API](https://code.claude.com/docs/en/plugins/mods/reference)、[银行重置语义](https://support.claude.com/en/articles/17007452-what-is-a-limit-reset)。
-
-授权初始化使用官方 `--init-only`，只运行初始化，不启动对话。查询收到明确的 HTTP 401 后，组件结束自己的查询宿主，通过该入口完成官方授权续期，再让新宿主读取新授权；同一失败记录只处理一次，不重启用户的 Code 会话。HTTP 429 单独显示服务端等待期限，旧错误不会再被笼统显示为离线；后续失败不能缩短已经生效的 `Retry-After`。组件不清空限频状态、不提前试探额度接口、不读取或保存订阅凭据。
+显示设置中的「启用 DSH 监控」默认开启。对比页只读取本机统计缓存，无需安装插件。关闭后隐藏 Codex / DSH 标签并停止读取缓存。
 
 ### 周期与成本口径
 

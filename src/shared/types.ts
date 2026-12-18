@@ -89,6 +89,7 @@ export type AppSettings = {
   usageMode: UsageMode;
   activeProvider: UsageProvider;
   claudeMonitoringEnabled: boolean;
+  dshMonitoringEnabled: boolean;
   rotationIntervalSecs: number;
   selectedMonitor: string | null;
   launchAtStartup: boolean;
@@ -108,8 +109,7 @@ export type DesktopApi = {
   setUsageMode: (mode: UsageMode, intervalSecs: number) => Promise<AppSettings>;
   getMonitors: () => Promise<MonitorOption[]>;
   setSelectedMonitor: (monitorId: string | null) => Promise<AppSettings>;
-  installClaudeBridge: () => Promise<string>;
-  setClaudeMonitoringEnabled: (enabled: boolean) => Promise<AppSettings>;
+  setDshMonitoringEnabled: (enabled: boolean) => Promise<AppSettings>;
   setSettingsOpen: (open: boolean) => Promise<void>;
   getSettings: () => Promise<AppSettings>;
   setLaunchAtStartup: (enabled: boolean) => Promise<AppSettings>;

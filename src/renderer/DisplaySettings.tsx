@@ -11,9 +11,7 @@ export function DisplaySettings({ settings, onChange, onClose }: {
   const [monitors, setMonitors] = useState<MonitorOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
   const closeButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -47,15 +45,6 @@ export function DisplaySettings({ settings, onChange, onClose }: {
     finally { setSaving(false); }
   }
 
-  async function connect() {
-    setConnecting(true);
-    setError("");
-    setMessage("");
-    try { setMessage(await desktopApi.installClaudeBridge()); }
-    catch (error) { setError(String(error)); }
-    finally { setConnecting(false); }
-  }
-
   const missingMonitor = settings.selectedMonitor !== null && !monitors.some((monitor) => monitor.id === settings.selectedMonitor);
   return (
     <div className="settings-scrim" onClick={onClose}>
@@ -79,25 +68,16 @@ export function DisplaySettings({ settings, onChange, onClose }: {
           {monitors.map((monitor) => <option key={monitor.id} value={monitor.id}>{monitor.label}</option>)}
         </select>
         <p>悬浮条和展开面板一起移动。断开时暂用主屏，重连后恢复。</p>
-        {settings.claudeMonitoringEnabled && <>
-          <label htmlFor="rotation-interval">自动轮播间隔</label>
-          <select id="rotation-interval" value={settings.rotationIntervalSecs} disabled={saving}
-            onChange={(event) => { const interval = Number(event.target.value); void save(() => desktopApi.setUsageMode(settings.usageMode, interval)); }}>
-            {[5, 10, 30, 60].map((seconds) => <option key={seconds} value={seconds}>每 {seconds} 秒</option>)}
-          </select>
-        </>}
-        <div className="claude-connection">
-          <label htmlFor="claude-monitoring">启用 Claude 监控</label>
-          <select id="claude-monitoring" value={settings.claudeMonitoringEnabled ? "on" : "off"} disabled={saving || connecting}
-            onChange={(event) => { const enabled = event.target.value === "on"; void save(() => desktopApi.setClaudeMonitoringEnabled(enabled)); }}>
+        <div className="dsh-connection">
+          <label htmlFor="dsh-monitoring">启用 DSH 监控</label>
+          <select id="dsh-monitoring" value={settings.dshMonitoringEnabled ? "on" : "off"} disabled={saving}
+            onChange={(event) => { const enabled = event.target.value === "on"; void save(() => desktopApi.setDshMonitoringEnabled(enabled)); }}>
             <option value="off">关闭</option>
             <option value="on">开启</option>
           </select>
-          <p>开启后，账号额度查询至少间隔 30 分钟。关闭时仍可查看本地历史对比。</p>
-          <button className="connect-button" disabled={connecting || saving} onClick={() => void connect()}>{connecting ? "正在接入…" : "接入 Claude Code"}</button>
+          <p>开启后，可在「用量对比」查看 Codex 与 DSH 的本机 Token 统计。关闭后停止读取 DSH 缓存。</p>
         </div>
         {saving && <p role="status">正在保存…</p>}
-        {message && <p className="settings-message" role="status">{message}</p>}
         {error && <p className="settings-error" role="alert">{error}</p>}
       </section>
     </div>

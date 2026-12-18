@@ -178,6 +178,7 @@ struct AppSettings {
     usage_mode: UsageMode,
     active_provider: UsageProvider,
     claude_monitoring_enabled: bool,
+    dsh_monitoring_enabled: bool,
     rotation_interval_secs: u64,
     selected_monitor: Option<String>,
     launch_at_startup: bool,
@@ -193,6 +194,7 @@ struct AppSettings {
 #[serde(rename_all = "camelCase")]
 #[serde(default)]
 struct StoredSettings {
+    dsh_monitoring_enabled: bool,
     usage_mode: UsageMode,
     rotation_interval_secs: u64,
     selected_monitor: Option<String>,
@@ -207,6 +209,7 @@ struct StoredSettings {
 impl Default for StoredSettings {
     fn default() -> Self {
         Self {
+            dsh_monitoring_enabled: true,
             usage_mode: UsageMode::Codex,
             rotation_interval_secs: 10,
             selected_monitor: None,
@@ -2204,6 +2207,9 @@ fn load_usage_snapshot(app: &AppHandle, provider: UsageProvider, include_tokens:
 #[tauri::command]
 async fn get_usage_comparison(app: AppHandle) -> Result<analytics::ProviderComparison, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        if !read_stored_settings(&app)?.dsh_monitoring_enabled {
+            return Err("DSH 监控已关闭".into());
+        }
         let (_, samples) = find_session_usage(&app.state::<AppState>())?;
         analytics::compare_providers(&samples)
     }).await.map_err(|error| format!("同周期对比任务失败: {error}"))?
@@ -2266,6 +2272,7 @@ fn get_settings(app: AppHandle) -> Result<AppSettings, String> {
         usage_mode,
         active_provider,
         claude_monitoring_enabled,
+        dsh_monitoring_enabled: stored.dsh_monitoring_enabled,
         rotation_interval_secs,
         selected_monitor: stored.selected_monitor,
         launch_at_startup,
@@ -2355,6 +2362,24 @@ async fn set_claude_monitoring_enabled(app: AppHandle, enabled: bool) -> Result<
         }
         get_settings(app)
     }).await.map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+fn set_dsh_monitoring_enabled(app: AppHandle, enabled: bool) -> Result<AppSettings, String> {
+    let mut stored = read_stored_settings(&app)?;
+    stored.dsh_monitoring_enabled = enabled;
+    write_stored_settings(&app, &stored)?;
+    get_settings(app)
+}
+
+#[cfg(test)]
+#[test]
+fn dsh_monitoring_migrates_and_persists() {
+    let mut stored: StoredSettings = serde_json::from_str("{}").unwrap();
+    assert!(stored.dsh_monitoring_enabled);
+    stored.dsh_monitoring_enabled = false;
+    let saved = serde_json::to_string(&stored).unwrap();
+    assert!(!serde_json::from_str::<StoredSettings>(&saved).unwrap().dsh_monitoring_enabled);
 }
 
 #[tauri::command]
@@ -2983,6 +3008,7 @@ pub fn run() {
             set_settings_open,
             install_claude_bridge,
             set_claude_monitoring_enabled,
+            set_dsh_monitoring_enabled,
             set_launch_at_startup,
             set_tray_usage_enabled,
             set_dock_enabled,

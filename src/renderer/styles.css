@@ -163,7 +163,7 @@ button:disabled, select:disabled { opacity: .55; cursor: wait; }
 .display-settings select { width: 100%; padding: 9px 8px; color: var(--text); background: var(--panel-strong); border: 1px solid var(--line); border-radius: 5px; font: inherit; }
 .display-settings option { color: var(--text); background: #111615; }
 .display-settings p { margin: 8px 0; color: var(--muted); line-height: 1.6; }
-.claude-connection { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
+.dsh-connection { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
 .display-settings .connect-button { padding: 9px 14px; background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--text); }
 .display-settings .settings-message { color: var(--green); }
 .display-settings .settings-error { color: #ffa091; white-space: pre-wrap; overflow-wrap: anywhere; }

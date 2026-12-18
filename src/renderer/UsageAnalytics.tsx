@@ -54,8 +54,8 @@ export function UsageAnalytics({ snapshot, view, onToggle }: {
   </div></div>;
 }
 
-export function UsageComparison({ snapshot, view, onViewChange, contentRef }: {
-  snapshot: UsageSnapshot | null; view: View | null; onViewChange: (view: View | null) => void;
+export function UsageComparison({ dshEnabled, snapshot, view, onViewChange, contentRef }: {
+  dshEnabled: boolean; snapshot: UsageSnapshot | null; view: View | null; onViewChange: (view: View | null) => void;
   contentRef: RefObject<HTMLDivElement | null>;
 }) {
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -80,11 +80,11 @@ export function UsageComparison({ snapshot, view, onViewChange, contentRef }: {
       }
     }}><div ref={contentRef} className="comparison-content">
     <header className="comparison-head"><strong id="comparison-title">用量对比</strong><button ref={closeButton} onClick={() => onViewChange(null)} aria-label="关闭用量对比"><X size={18} /></button></header>
-    <div className="analytics-view-tabs" role="group" aria-label="对比方式">
+    {dshEnabled && <div className="analytics-view-tabs" role="group" aria-label="对比方式">
       <button aria-pressed={view === "cycle"} onClick={() => onViewChange("cycle")}>本周期 / 上周期</button>
       <button aria-pressed={view === "providers"} onClick={() => onViewChange("providers")}>Codex / DSH</button>
-    </div>
-    {view === "providers" ? <CrossProviderComparison /> : <CycleChart snapshot={snapshot} />}
+    </div>}
+    {dshEnabled && view === "providers" ? <CrossProviderComparison /> : <CycleChart snapshot={snapshot} />}
   </div></section></div>;
 }
 
