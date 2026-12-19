@@ -253,7 +253,7 @@ type Bulletin = {
   event: null | { time: string; validUntil: string; sourceUrl: string; sourcePublishedAt?: string | null; targetWindowText: string };
 };
 
-function ResetBulletin() {
+function useBulletin() {
   const [data, setData] = useState<Bulletin | null>(null);
   useEffect(() => {
     let active = true;
@@ -272,6 +272,23 @@ function ResetBulletin() {
     void readCache();
     return () => { active = false; window.clearTimeout(timer); };
   }, []);
+  return data;
+}
+
+export function ResetAlert({ onOpen }: { onOpen: () => void }) {
+  const data = useBulletin();
+  const event = data?.event;
+  if (!event || data.failed) return null;
+  const at = Date.parse(event.time);
+  const now = Date.now();
+  if (!(at > now && at - now <= 86400000 && Date.parse(event.validUntil) > now)) return null;
+  const title = "额外重置预告 · " + date.format(new Date(at)) + " · 查看详情";
+  return <button type="button" className="reset-alert" title={title} aria-label={title}
+    onClick={onOpen}>额外重置</button>;
+}
+
+function ResetBulletin() {
+  const data = useBulletin();
   const event = data?.event;
   const expired = event && Date.parse(event.validUntil) <= Date.now();
   const deadline = event && /\bby\b/i.test(event.targetWindowText);

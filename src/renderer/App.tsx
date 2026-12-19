@@ -6,7 +6,7 @@ import type { AppSettings, ThemeName, UsageMode, UsageProvider, UsageSnapshot, U
 import { desktopApi } from "./desktopApi";
 import { Settings2 } from "lucide-react";
 import { DisplaySettings } from "./DisplaySettings";
-import { UsageAnalytics, UsageComparison } from "./UsageAnalytics";
+import { ResetAlert, UsageAnalytics, UsageComparison } from "./UsageAnalytics";
 import dockIcon from "./assets/dock-icon.png";
 import claudeIcon from "./assets/claude-icon.png";
 
@@ -394,6 +394,10 @@ export function App() {
             <strong className="brand-title"><span>GPTWatching</span><em>{providerName}</em></strong>
           </div>
           <div className="plan-meta">
+            {provider === "codex" && snapshot && <ResetAlert onOpen={() => {
+              setAnalyticsView("cycle");
+              requestAnimationFrame(() => comparisonRef.current?.querySelector(".reset-bulletin")?.scrollIntoView({ block: "nearest" }));
+            }} />}
             <span className="plan-badge" title={snapshot?.planError ?? snapshot?.planName}>{provider === "claude" ? snapshot?.planName ?? (loading ? "读取套餐中" : "套餐未同步") : compactPlanName(snapshot?.planName)}</span>
           </div>
         </div>

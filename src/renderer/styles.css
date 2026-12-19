@@ -963,3 +963,22 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
 .reset-bulletin b { color: var(--accent); font-size: 13px; font-weight: 600; }
 .reset-bulletin small { font-size: inherit; }
 .reset-bulletin .notice-byline { color: var(--muted-strong); font-size: 12px; margin: 2px 0; }
+
+.reset-alert {
+  -webkit-app-region: no-drag;
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 3px 9px;
+  border: 1px solid #ffbd54;
+  border-radius: 7px;
+  background: #492914;
+  color: #ffdc8e;
+  font: 700 12px/1.35 "Microsoft YaHei UI", sans-serif;
+}
+.reset-alert:hover { color: white; }
+@media (prefers-reduced-motion: no-preference) {
+  .reset-alert { animation: reset-pulse 1.65s ease-in-out infinite alternate; }
+  @keyframes reset-pulse {
+    to { background: #8c3717; border-color: #fff2ab; box-shadow: 0 0 11px #ff922d88; }
+  }
+}
