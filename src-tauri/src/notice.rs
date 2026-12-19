@@ -15,6 +15,8 @@ struct Event {
     time: DateTime<Utc>,
     valid_until: DateTime<Utc>,
     source_url: String,
+    #[serde(default)]
+    source_published_at: Option<DateTime<Utc>>,
     status: String,
     target_window_text: String,
 }
@@ -60,6 +62,9 @@ fn fetch() -> Result<Option<Event>, String> {
 pub fn start(path: PathBuf) {
     std::thread::spawn(move || {
         let mut data: Bulletin = fs::read(&path).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
+        if data.event.as_ref().is_some_and(|e| e.source_published_at.is_none()) {
+            data.checked = 0;
+        }
         if let Ok(mut slot) = CURRENT.lock() { *slot = Some(data.clone()); }
         loop {
             let now = Utc::now().timestamp();

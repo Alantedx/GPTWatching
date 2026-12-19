@@ -250,7 +250,7 @@ function TokenComparison({ data }: { data: ProviderComparison }) {
 type Bulletin = {
   checked: number;
   failed: boolean;
-  event: null | { time: string; validUntil: string; sourceUrl: string; targetWindowText: string };
+  event: null | { time: string; validUntil: string; sourceUrl: string; sourcePublishedAt?: string | null; targetWindowText: string };
 };
 
 function ResetBulletin() {
@@ -280,7 +280,10 @@ function ResetBulletin() {
     : data?.failed ? "暂时无法获取" : data?.checked ? "暂无新预告" : "正在检查…";
   return <aside className="reset-bulletin" aria-label="额外重置预告">
     <div><strong>额外重置预告</strong><b>{text}</b></div>
-    <div><span>{event ? "Tibo · " : ""}NextReset{data?.failed ? " · 更新失败" : ""}</span>
+    {event && <div className="notice-byline" title={event.sourceUrl}>
+      {event.sourcePublishedAt ? `Tibo 在 ${date.format(new Date(event.sourcePublishedAt))} 发布于 X` : "Tibo 发布于 X · 原帖时间未提供"}
+    </div>}
+    <div><span>NextReset{data?.failed ? " · 更新失败" : ""}</span>
       <span>{data?.checked ? date.format(new Date(data.checked * 1000)) + " 检查" : "每 12 小时检查"}</span>
     </div>
     {event && !expired && <small>当地时间 · {data?.failed ? "上次缓存，" : ""}适用范围以官方公告为准</small>}

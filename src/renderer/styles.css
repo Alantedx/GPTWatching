@@ -962,3 +962,4 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
 .reset-bulletin strong { color: var(--text); font-size: 13px; }
 .reset-bulletin b { color: var(--accent); font-size: 13px; font-weight: 600; }
 .reset-bulletin small { font-size: inherit; }
+.reset-bulletin .notice-byline { color: var(--muted-strong); font-size: 12px; margin: 2px 0; }
