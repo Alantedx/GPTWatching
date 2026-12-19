@@ -953,3 +953,12 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
 @media (prefers-reduced-motion: no-preference) {
   .quota-ring circle + circle { transition: stroke-dasharray 240ms ease-out; }
 }
+
+.reset-bulletin {
+  margin-top: 10px; padding: 9px 12px; border-radius: 10px;
+  background: var(--panel); color: var(--muted); font-size: 11px; line-height: 1.6;
+}
+.reset-bulletin div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.reset-bulletin strong { color: var(--text); font-size: 13px; }
+.reset-bulletin b { color: var(--accent); font-size: 13px; font-weight: 600; }
+.reset-bulletin small { font-size: inherit; }

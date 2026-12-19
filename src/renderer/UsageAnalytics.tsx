@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { ChevronDown, ChevronUp, Database, X } from "lucide-react";
@@ -191,6 +192,7 @@ function CycleChart({ snapshot }: { snapshot: UsageSnapshot | null }) {
       <p>API 成本按官方标准短上下文单价估算；“部分”不含未定价请求，浅色条表示缓存写入的估算区间，不是实际账单。</p>
       {cycles.map((cycle, index) => cycle?.unknownPriceModels.length ? <p key={index}>未定价：{cycle.unknownPriceModels.join("、")}</p> : null)}
     </details>
+    {snapshot?.provider === "codex" && <ResetBulletin />}
   </div>;
 }
 
@@ -243,4 +245,44 @@ function TokenComparison({ data }: { data: ProviderComparison }) {
       <p>缺少记录的日期不计入合计。两边的统计范围仅限本机，不代表账号额度或模型效率。</p>
     </details>
   </div>;
+}
+
+type Bulletin = {
+  checked: number;
+  failed: boolean;
+  event: null | { time: string; validUntil: string; sourceUrl: string; targetWindowText: string };
+};
+
+function ResetBulletin() {
+  const [data, setData] = useState<Bulletin | null>(null);
+  useEffect(() => {
+    let active = true;
+    let timer = 0;
+    async function readCache() {
+      let delay = 60000;
+      try {
+        const result = await invoke<Bulletin | null>("reset_bulletin");
+        if (!result?.checked) delay = 3000;
+        if (active) setData(result);
+      } catch {
+        if (active) setData({ checked: 0, failed: true, event: null });
+      }
+      if (active) timer = window.setTimeout(readCache, delay);
+    }
+    void readCache();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, []);
+  const event = data?.event;
+  const expired = event && Date.parse(event.validUntil) <= Date.now();
+  const deadline = event && /\bby\b/i.test(event.targetWindowText);
+  const text = event ? expired ? "预告时间已过，待确认" :
+    (deadline ? "预计不晚于 " : "预计 ") + date.format(new Date(event.time))
+    : data?.failed ? "暂时无法获取" : data?.checked ? "暂无新预告" : "正在检查…";
+  return <aside className="reset-bulletin" aria-label="额外重置预告">
+    <div><strong>额外重置预告</strong><b>{text}</b></div>
+    <div><span>{event ? "Tibo · " : ""}NextReset{data?.failed ? " · 更新失败" : ""}</span>
+      <span>{data?.checked ? date.format(new Date(data.checked * 1000)) + " 检查" : "每 12 小时检查"}</span>
+    </div>
+    {event && !expired && <small>当地时间 · {data?.failed ? "上次缓存，" : ""}适用范围以官方公告为准</small>}
+  </aside>;
 }

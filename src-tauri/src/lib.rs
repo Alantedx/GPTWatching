@@ -2,6 +2,7 @@ mod diagnostics;
 mod claude;
 mod claude_host;
 mod analytics;
+mod notice;
 mod sampling;
 mod monitors;
 use monitors::{target_monitor, get_monitors, set_selected_monitor};
@@ -3001,6 +3002,7 @@ pub fn run() {
             get_cached_usage_snapshot,
             get_usage_snapshot,
             get_usage_comparison,
+            notice::reset_bulletin,
             get_settings,
             set_usage_mode,
             monitors::get_monitors,
@@ -3022,6 +3024,7 @@ pub fn run() {
         })
         .setup(move |app| {
             create_tray(app.handle(), state.clone())?;
+            notice::start(app.path().app_data_dir()?.join("reset-bulletin.json"));
             let stored_settings = read_stored_settings(app.handle()).unwrap_or_default();
             {
                 let mut display = state.usage_display.lock().map_err(|error| error.to_string())?;
