@@ -975,10 +975,11 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
   color: #ffdc8e;
   font: 700 12px/1.35 "Microsoft YaHei UI", sans-serif;
 }
-.reset-alert:hover { color: white; }
 @media (prefers-reduced-motion: no-preference) {
-  .reset-alert { animation: reset-pulse 1.65s ease-in-out infinite alternate; }
-  @keyframes reset-pulse {
-    to { background: #8c3717; border-color: #fff2ab; box-shadow: 0 0 11px #ff922d88; }
-  }
+  .reset-alert { animation: reset-pulse 1.5s ease-in-out infinite; }
+}
+.reset-alert:hover { outline: 1px solid #fff4bc; outline-offset: 2px; }
+@keyframes reset-pulse {
+  0%, 15%, 100% { background: #38210d; color: #ffd16a; border-color: #ffad30; box-shadow: none; }
+  45%, 65% { background: #ffce45; color: #321800; border-color: #fff4ad; box-shadow: 0 0 12px #ffae387d; }
 }

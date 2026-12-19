@@ -263,6 +263,13 @@ function useBulletin() {
       try {
         const result = await invoke<Bulletin | null>("reset_bulletin");
         if (!result?.checked) delay = 3000;
+        if (result?.event) {
+          const at = Date.parse(result.event.time);
+          const now = Date.now();
+          for (const boundary of [at - 72 * 60 * 60 * 1000, at, Date.parse(result.event.validUntil)]) {
+            if (boundary > now) delay = Math.min(delay, boundary - now + 10);
+          }
+        }
         if (active) setData(result);
       } catch {
         if (active) setData({ checked: 0, failed: true, event: null });
@@ -281,7 +288,7 @@ export function ResetAlert({ onOpen }: { onOpen: () => void }) {
   if (!event || data.failed) return null;
   const at = Date.parse(event.time);
   const now = Date.now();
-  if (!(at > now && at - now <= 86400000 && Date.parse(event.validUntil) > now)) return null;
+  if (!(at > now && at - now <= 72 * 60 * 60 * 1000 && Date.parse(event.validUntil) > now)) return null;
   const title = "额外重置预告 · " + date.format(new Date(at)) + " · 查看详情";
   return <button type="button" className="reset-alert" title={title} aria-label={title}
     onClick={onOpen}>额外重置</button>;

@@ -83,6 +83,8 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           name: GPTWatching ${{ env.RELEASE_TAG }}
           target_commitish: ${{ github.sha }}
+          body: |
+            **Windows 动画设置**：未来 72 小时内有有效预告时，Plus 左侧显示「额外重置」。关闭 Windows 窗口动画后，提示框仍会显示，但不会闪动。可在「设置 → 辅助功能 → 视觉效果 → 动画效果」中开启。
           generate_release_notes: true
           overwrite_files: true
           fail_on_unmatched_files: true
