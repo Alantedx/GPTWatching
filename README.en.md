@@ -8,7 +8,7 @@ The UI uses a dark palette, dual quota rings and system fonts. By default, the a
 
 ## Features
 
-- Codex / DSH compares locally recorded tokens by calendar day using the DSH v4 usage cache. Missing days are excluded. The cache timestamp shows how fresh the DSH totals are.
+- Codex / Antigravity / DSH compares local daily tokens from Codex sessions, accessible conversations on the running Antigravity service (input, output, cache reads and writes), and the DSH v4 usage cache. Antigravity history may be incomplete. Missing days are excluded. The cache timestamp shows how fresh the DSH totals are.
 
 - 5-hour and 7-day usage: remaining percentage, used ratio, and reset time.
 - Taskbar dock: one 5-hour gauge and a weekly fill icon with a reset countdown and exact time on hover, configurable from the context menu.
@@ -50,7 +50,7 @@ All data comes from the local Codex / ChatGPT login state and local session logs
 
 ### DSH monitoring
 
-Enabled by default in Display settings. Disabling it hides the Codex / DSH tab and stops reading the local DSH cache. No plugin is needed.
+Enabled by default in Display settings. Disabling it hides only the DSH row and column and stops reading the local DSH cache. No plugin is needed.
 
 ### Comparison and pricing
 

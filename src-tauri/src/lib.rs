@@ -2209,11 +2209,8 @@ fn load_usage_snapshot(app: &AppHandle, provider: UsageProvider, include_tokens:
 #[tauri::command]
 async fn get_usage_comparison(app: AppHandle) -> Result<analytics::ProviderComparison, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        if !read_stored_settings(&app)?.dsh_monitoring_enabled {
-            return Err("DSH 监控已关闭".into());
-        }
         let (_, samples) = find_session_usage(&app.state::<AppState>())?;
-        analytics::compare_providers(&samples)
+        analytics::compare_providers(&samples, read_stored_settings(&app)?.dsh_monitoring_enabled)
     }).await.map_err(|error| format!("同周期对比任务失败: {error}"))?
 }
 

@@ -81,8 +81,9 @@ export type CycleComparison = {
 };
 
 export type ProviderComparison = {
-  updatedAt: string;
-  days: Array<{ date: string; codex: number | null; dsh: number | null }>;
+  antigravityError: string | null;
+  updatedAt: string | null;
+  days: Array<{ date: string; antigravity: number | null; codex: number | null; dsh: number | null }>;
 };
 
 export type AppSettings = {

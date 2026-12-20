@@ -74,17 +74,22 @@ fn active_hub() -> Option<Hub> {
 #[cfg(not(windows))]
 fn active_hub() -> Option<Hub> { None }
 
-fn read_quota() -> Result<Vec<Row>, String> {
-    let hub = active_hub().ok_or("请启动 Antigravity 桌面端并登录")?;
+fn request(hub: &Hub, method: &str, body: &Value) -> Result<reqwest::blocking::Response, String> {
     let client = reqwest::blocking::Client::builder().no_proxy()
         .redirect(reqwest::redirect::Policy::none()).timeout(Duration::from_secs(10))
         .build().map_err(|_| "无法创建本机连接")?;
-    let url = format!("http://127.0.0.1:{}/exa.language_server_pb.LanguageServerService/GetUserStatus", hub.http_port);
-    let response = client.post(url).header("x-codeium-csrf-token", hub.csrf_token)
+    let url = format!("http://127.0.0.1:{}/exa.language_server_pb.LanguageServerService/{method}", hub.http_port);
+    let response = client.post(url).header("x-codeium-csrf-token", &hub.csrf_token)
         .header("Connect-Protocol-Version", "1")
-        .json(&serde_json::json!({"metadata":{"ideName":"antigravity"}}))
+        .json(body)
         .send().map_err(|_| "Antigravity 本机服务未响应")?;
     if !response.status().is_success() { return Err(format!("Antigravity 查询失败 ({})", response.status())); }
+    Ok(response)
+}
+
+fn read_quota() -> Result<Vec<Row>, String> {
+    let hub = active_hub().ok_or("请启动 Antigravity 桌面端并登录")?;
+    let response = request(&hub, "GetUserStatus", &serde_json::json!({"metadata":{"ideName":"antigravity"}}))?;
     let data = serde_json::from_reader(response.take(4_000_000)).map_err(|_| "Antigravity 响应格式异常")?;
     parse(&data)
 }
@@ -307,4 +312,93 @@ fn local_notification_smoke_test() {
     let result = toast("net.local.codex-info", "通知测试 · 此消息不代表额度已重置。");
     unsafe { RoUninitialize(); }
     result.unwrap();
+}
+
+fn usage_total(usage: &Value) -> Option<u64> {
+    let mut total = None;
+    for key in ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens"] {
+        if let Some(raw) = usage.get(key) {
+            let n = raw.as_u64().or_else(|| raw.as_str()?.parse::<u64>().ok())?;
+            total = Some(n.checked_add(total.unwrap_or(0))?);
+        }
+    }
+    total
+}
+
+// Deserialize only usage metadata, discarding prompts and tool results.
+#[derive(Deserialize)]
+struct Steps { steps: Vec<Step> }
+#[derive(Deserialize)]
+struct Step { metadata: Option<Metadata> }
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Metadata { created_at: Option<String>, model_usage: Option<Value> }
+
+pub(super) fn token_days(today: chrono::NaiveDate) -> Result<BTreeMap<String, u64>, String> {
+    let hub = active_hub().ok_or("Antigravity 未运行")?;
+    let response = request(&hub, "GetAllCascadeTrajectories", &serde_json::json!({"metadata":{"ideName":"antigravity"}}))?;
+    let data: Value = serde_json::from_reader(response.take(8_000_000)).map_err(|_| "会话索引读取失败")?;
+    let summaries = data["trajectorySummaries"].as_object().ok_or("无会话索引")?;
+    let mut totals = BTreeMap::new();
+    let mut seen = BTreeSet::new();
+    let start = today - chrono::Duration::days(6);
+    let timer = std::time::Instant::now();
+    for (id, summary) in summaries {
+        if summary["lastModifiedTime"].as_str().and_then(|s| DateTime::parse_from_rfc3339(s).ok())
+            .is_some_and(|dt| dt.with_timezone(&chrono::Local).date_naive() < start) { continue; }
+        if timer.elapsed().as_secs() >= 15 { return Err("读取超时".into()); }
+        let response = request(&hub, "GetCascadeTrajectorySteps", &serde_json::json!({"cascadeId":id}))?;
+        let batch: Steps = serde_json::from_reader(std::io::BufReader::new(response.take(64_000_000)))
+            .map_err(|_| "用量记录读取失败")?;
+        if summary["stepCount"].as_u64().is_some_and(|n| n > batch.steps.len() as u64) {
+            return Err("用量记录不完整".into());
+        }
+        for meta in batch.steps.into_iter().filter_map(|step| step.metadata) {
+            let Some(usage) = meta.model_usage else { continue };
+            let Some(tokens) = usage_total(&usage) else { continue };
+            let day = DateTime::parse_from_rfc3339(meta.created_at.as_deref().ok_or("缺少日期")?)
+                .map_err(|_| "日期异常")?.with_timezone(&chrono::Local).date_naive();
+            if day < start || day > today { continue; }
+            if let Some(message) = usage["messageId"].as_str().filter(|s| !s.is_empty()) {
+                if !seen.insert(message.to_owned()) { continue; }
+            }
+            *totals.entry(day.to_string()).or_insert(0) += tokens;
+        }
+    }
+    Ok(totals)
+}
+
+#[cfg(test)]
+mod token_tests {
+    use super::*;
+    use serde_json::json;
+    #[test]
+    #[ignore = "requires local Antigravity data"]
+    fn live_days() {
+        let totals = token_days(chrono::Local::now().date_naive()).unwrap();
+        println!("AGDAYS {:?}", totals);
+        assert!(!totals.is_empty());
+    }
+    #[test]
+    fn usage_total_sums_fields_and_ignores_thinking() {
+        let usage = json!({
+            "inputTokens": 10,
+            "outputTokens": "20",
+            "cacheReadTokens": 5,
+            "cacheWriteTokens": "7",
+            "thinkingOutputTokens": 999
+        });
+        assert_eq!(usage_total(&usage), Some(42));
+        assert_eq!(usage_total(&json!({ "inputTokens": 8 })), Some(8));
+    }
+    #[test]
+    fn usage_total_returns_none_when_all_missing_or_any_invalid() {
+        assert_eq!(usage_total(&json!({})), None);
+        assert_eq!(usage_total(&json!({ "thinkingOutputTokens": 5 })), None);
+        assert_eq!(
+            usage_total(&json!({ "inputTokens": 1, "outputTokens": "oops" })),
+            None
+        );
+        assert_eq!(usage_total(&json!({ "cacheReadTokens": true })), None);
+    }
 }

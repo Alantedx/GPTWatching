@@ -999,3 +999,8 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
 .other-line span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .other-line strong { color: var(--accent); text-align: right; }
 .other-line span:last-child { text-align: right; font-size: 11px; }
+.analytics-view-tabs { grid-template-columns: 2fr 3fr; }
+.analytics-view-tabs button { padding-inline: 3px; font-size: 13px; }
+.chart-item[data-series="third"] { --bar-color: #ffbb72; }
+.provider-days th:first-child { width: 15%; }
+.provider-days :is(th,td):not(:first-child) { text-align: right; font-size: 12px; }

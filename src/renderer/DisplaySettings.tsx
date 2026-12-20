@@ -75,7 +75,7 @@ export function DisplaySettings({ settings, onChange, onClose }: {
             <option value="off">关闭</option>
             <option value="on">开启</option>
           </select>
-          <p>开启后，可在「用量对比」查看 Codex 与 DSH 的本机 Token 统计。关闭后停止读取 DSH 缓存。</p>
+          <p>开启后，可在「用量对比」查看 Codex、Antigravity 与 DSH 的本机 Token 统计。关闭后停止读取 DSH 缓存。</p>
         </div>
         {saving && <p role="status">正在保存…</p>}
         {error && <p className="settings-error" role="alert">{error}</p>}

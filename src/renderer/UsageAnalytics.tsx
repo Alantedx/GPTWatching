@@ -81,11 +81,11 @@ export function UsageComparison({ dshEnabled, snapshot, view, onViewChange, cont
       }
     }}><div ref={contentRef} className="comparison-content">
     <header className="comparison-head"><strong id="comparison-title">用量对比</strong><button ref={closeButton} onClick={() => onViewChange(null)} aria-label="关闭用量对比"><X size={18} /></button></header>
-    {dshEnabled && <div className="analytics-view-tabs" role="group" aria-label="对比方式">
+    <div className="analytics-view-tabs" role="group" aria-label="对比方式">
       <button aria-pressed={view === "cycle"} onClick={() => onViewChange("cycle")}>本周期 / 上周期</button>
-      <button aria-pressed={view === "providers"} onClick={() => onViewChange("providers")}>Codex / DSH</button>
-    </div>}
-    {dshEnabled && view === "providers" ? <CrossProviderComparison /> : <CycleChart snapshot={snapshot} />}
+      <button aria-pressed={view === "providers"} onClick={() => onViewChange("providers")}>Codex / Antigravity{dshEnabled && " / DSH"}</button>
+    </div>
+    {view === "providers" ? <CrossProviderComparison dshEnabled={dshEnabled} /> : <CycleChart snapshot={snapshot} />}
   </div></section></div>;
 }
 
@@ -132,7 +132,7 @@ function ComparisonBars({ metric, items }: { metric: Metric; items: ChartItem[] 
   const a = first.value;
   const b = second.value;
   let verdict = "";
-  if (a != null && b != null && !first.note && !second.note) {
+  if (items.length === 2 && a != null && b != null && !first.note && !second.note) {
     if (a === b) verdict = "两者相同";
     else {
       const higher = a > b ? first.label : second.label;
@@ -142,7 +142,7 @@ function ComparisonBars({ metric, items }: { metric: Metric; items: ChartItem[] 
   }
   return <figure className="comparison-chart" aria-label={`${definition.title}对比柱状图`}>
     <figcaption><strong>{definition.title}</strong><span>{definition.unit}</span></figcaption>
-    {items.map((entry, index) => <div className="chart-item" data-series={index === 0 ? "first" : "second"} key={entry.label}>
+    {items.map((entry, index) => <div className="chart-item" data-series={["first", "second", "third"][index]} key={entry.label}>
       <div className="chart-value"><span>{entry.label}</span><strong>{entry.text}{entry.note && <small>{entry.note}</small>}</strong></div>
       <div className={entry.value == null ? "chart-track is-missing" : "chart-track"} aria-hidden="true">
         {entry.value != null && max > 0 && <>
@@ -196,7 +196,7 @@ function CycleChart({ snapshot }: { snapshot: UsageSnapshot | null }) {
   </div>;
 }
 
-function CrossProviderComparison() {
+function CrossProviderComparison({ dshEnabled }: { dshEnabled: boolean }) {
   const [data, setData] = useState<ProviderComparison | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -212,21 +212,23 @@ function CrossProviderComparison() {
       finally { inFlight = false; }
     }
     void load();
-    const timer = window.setInterval(load, 30_000);
+    const timer = window.setInterval(load, 60_000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
   if (error) return <div className="comparison-state" role="status"><strong>暂时无法对比</strong><p>{error}</p></div>;
   if (!data) return <div className="comparison-state" role="status">正在读取本机统计…</div>;
-  return <TokenComparison data={data} />;
+  return <TokenComparison data={data} dshEnabled={dshEnabled} />;
 }
 
-function TokenComparison({ data }: { data: ProviderComparison }) {
+function TokenComparison({ data, dshEnabled }: { data: ProviderComparison; dshEnabled: boolean }) {
   const [rangeIndex, select] = useState(2);
   const rows = rangeIndex === 2 ? data.days : data.days.slice(rangeIndex, rangeIndex + 1);
-  const items = (["codex", "dsh"] as const).map(key => {
+  const labels = { codex: "Codex", antigravity: "Antigravity", dsh: "DSH" };
+  const keys = (["codex", "antigravity", "dsh"] as const).filter(k => k !== "dsh" || dshEnabled);
+  const items = keys.map(key => {
     const values = rows.map(day => day[key]).filter((n): n is number => n != null);
     const value = values.length ? values.reduce((a, b) => a + b, 0) : null;
-    return { label: key === "codex" ? "Codex" : "DSH", value, upper: value,
+    return { label: labels[key], value, upper: value,
       text: value == null ? "暂无记录" : count(value),
       note: values.length && values.length < rows.length ? values.length + " 天有记录" : undefined };
   });
@@ -236,13 +238,13 @@ function TokenComparison({ data }: { data: ProviderComparison }) {
         <button key={name} aria-pressed={rangeIndex === index} onClick={() => select(index)}>{name}</button>)}
     </div>
     <ComparisonBars items={items} metric="tokens" />
-    <p className="chart-help">按本地日期合计，含缓存 Token。DSH 缓存更新于 {date.format(new Date(data.updatedAt))}，可能滞后。</p>
+    <p className="chart-help">按本地日期合计，含缓存 Token。{dshEnabled && (data.updatedAt ? "DSH 缓存更新于 " + date.format(new Date(data.updatedAt)) + "，可能滞后。" : "DSH 缓存不可用。")}{data.antigravityError && " Antigravity：" + data.antigravityError}</p>
     <details className="analytics-details"><summary>每日明细</summary>
-      <table><thead><tr><th>日期</th><th>Codex</th><th>DSH</th></tr></thead>
+      <table className="provider-days"><thead><tr><th>日期</th>{keys.map(k => <th key={k}>{labels[k]}</th>)}</tr></thead>
         <tbody>{rows.map(row => <tr key={row.date}><th>{row.date.slice(5)}</th>
-          <td>{row.codex?.toLocaleString() ?? "—"}</td><td>{row.dsh?.toLocaleString() ?? "—"}</td>
+          {keys.map(k => <td key={k}>{row[k]?.toLocaleString() ?? "—"}</td>)}
         </tr>)}</tbody></table>
-      <p>缺少记录的日期不计入合计。两边的统计范围仅限本机，不代表账号额度或模型效率。</p>
+      <p>缺少记录的日期不计入合计。仅含本机可读取的记录，不代表账号额度或模型效率。</p>
     </details>
   </div>;
 }

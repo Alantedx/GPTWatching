@@ -66,7 +66,7 @@ GPTWatching 优先读取本机 Codex 的真实数据：
 
 ### DSH 监控
 
-显示设置中的「启用 DSH 监控」默认开启。对比页只读取本机统计缓存，无需安装插件。关闭后隐藏 Codex / DSH 标签并停止读取缓存。
+显示设置中的「启用 DSH 监控」默认开启。关闭后隐藏 DSH 一栏并停止读取其缓存，仍可对比 Codex 和 Antigravity。
 
 ### 周期与成本口径
 
@@ -80,7 +80,7 @@ GPTWatching 优先读取本机 Codex 的真实数据：
 
 定价来源：[OpenAI](https://developers.openai.com/api/docs/pricing)、[Claude](https://platform.claude.com/docs/en/about-claude/pricing)。
 
-「用量对比 → Codex / DSH」按本地日期对比今天、昨天或近 7 天的 Token 合计。Codex 使用本机会话增量，DSH 使用 ~/.dsh/storages/usage-cache.json v4 中的每日输入、输出及缓存读写。缓存可能滞后，缺失日期不补零。
+「用量对比 → Codex / Antigravity / DSH」按本地日期对比今天、昨天或近 7 天的 Token 合计。Codex 使用本机会话增量。Antigravity 仅统计本机运行中的服务可读取的会话请求，包含输入、输出及缓存读写，可能不覆盖全部历史。DSH 使用 ~/.dsh/storages/usage-cache.json v4 中的每日输入、输出及缓存读写。缓存可能滞后，缺失日期不补零。
 
 「本周期 / 上周期」继续展示当前平台的额度、Token 和 API 成本。
 

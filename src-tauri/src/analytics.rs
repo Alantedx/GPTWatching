@@ -212,13 +212,15 @@ fn same_cycle_end(left: DateTime<Utc>, right: DateTime<Utc>, provider: &str) -> 
 #[serde(rename_all = "camelCase")]
 pub(super) struct ProviderComparison {
     days: Vec<DayUsage>,
-    updated_at: String,
+    updated_at: Option<String>,
+    antigravity_error: Option<String>,
 }
 
 #[derive(Serialize)]
 struct DayUsage {
     date: String,
     codex: Option<f64>,
+    antigravity: Option<u64>,
     dsh: Option<f64>,
 }
 
@@ -241,16 +243,26 @@ fn dsh_days(raw: &[u8]) -> Result<HashMap<String, f64>, String> {
     Ok(days)
 }
 
-pub(super) fn compare_providers(samples: &[TokenUsageSample]) -> Result<ProviderComparison, String> {
+fn read_dsh() -> Result<(HashMap<String, f64>, String), String> {
     let path = dirs::home_dir().ok_or("无法定位用户目录")?.join(".dsh/storages/usage-cache.json");
     let file = fs::File::open(path).map_err(|_| "未找到可读的 DSH 统计，请先在 DSH 中打开用量页")?;
     let updated = file.metadata().and_then(|m| m.modified()).map_err(|_| "无法读取 DSH 更新时间")?;
     let raw = std::io::read_to_string(file).map_err(|_| "读取 DSH 统计失败")?;
-    let dsh = dsh_days(raw.as_bytes())?;
+    Ok((dsh_days(raw.as_bytes())?, DateTime::<Utc>::from(updated).to_rfc3339()))
+}
+
+pub(super) fn compare_providers(samples: &[TokenUsageSample], enabled: bool) -> Result<ProviderComparison, String> {
+    let dsh_data = enabled.then(read_dsh).and_then(Result::ok);
+    let updated_at = dsh_data.as_ref().map(|(_, updated)| updated.clone());
     let today = chrono::Local::now().date_naive();
+    let ag = super::antigravity::token_days(today);
     let mut days: Vec<_> = (0..7).map(|offset| {
         let date = (today - Duration::days(offset)).to_string();
-        DayUsage { dsh: dsh.get(&date).copied(), date, codex: None }
+        DayUsage {
+            antigravity: ag.as_ref().ok().and_then(|map| map.get(&date).copied()),
+            dsh: dsh_data.as_ref().and_then(|(map, _)| map.get(&date).copied()),
+            date, codex: None,
+        }
     }).collect();
     for sample in samples {
         let Some(total) = sample.token_usage.total else { continue };
@@ -260,7 +272,7 @@ pub(super) fn compare_providers(samples: &[TokenUsageSample]) -> Result<Provider
             *day.codex.get_or_insert(0.0) += total;
         }
     }
-    Ok(ProviderComparison { days, updated_at: DateTime::<Utc>::from(updated).to_rfc3339() })
+    Ok(ProviderComparison { days, updated_at, antigravity_error: ag.err() })
 }
 fn summarize(
     start: DateTime<Utc>,
