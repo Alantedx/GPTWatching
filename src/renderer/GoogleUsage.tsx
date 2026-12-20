@@ -1,22 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
-import { desktopApi } from "./desktopApi";
-
 type Row = { label: string; remaining: number | null; reset: string | null };
-type Note = { percent: string; time: string };
-const periods = ["5 小时", "每周"];
-const key = "gemini.manual.v1";
-const blank = (): Note[] => periods.map(() => ({ percent: "", time: "" }));
 const stamp = new Intl.DateTimeFormat("zh-CN", { month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hour12:false });
-function readNotes(): { notes: Note[]; saved: number } {
-  try {
-    const record = JSON.parse(localStorage.getItem(key) ?? "null");
-    if (record?.notes?.length === 2 && Number.isFinite(record.saved) &&
-        record.notes.every((n: Note) => typeof n.percent === "string" && typeof n.time === "string")) return record;
-  } catch { /* Storage may be disabled. Never substitute sample data. */ }
-  return { notes: blank(), saved: 0 };
-}
-
 function Line({ row, now }: { row: Row; now: number }) {
   const end = row.reset ? Date.parse(row.reset) : NaN;
   const expired = end <= now;
@@ -75,50 +60,11 @@ function Antigravity({ now }: { now: number }) {
   </section>;
 }
 
-function Gemini({ now }: { now: number }) {
-  const [record, setRecord] = useState(readNotes);
-  const [draft, setDraft] = useState<Note[] | null>(null);
-  const [error, setError] = useState("");
-  const editing = draft !== null;
-  useEffect(() => {
-    if (!editing) return;
-    void desktopApi.setSettingsOpen(true).catch(console.error);
-    return () => { void desktopApi.setSettingsOpen(false).catch(console.error); };
-  }, [editing]);
-  function save(notes: Note[]) {
-    if (notes.some(n => n.time && !(Date.parse(n.time) > Date.now()))) {
-      setError("请填写未来的重置时间，或留空。"); return;
-    }
-    const next = { notes, saved: notes.some(n => n.percent || n.time) ? Date.now() : 0 };
-    try {
-      localStorage.setItem(key, JSON.stringify(next));
-      setRecord(next); setDraft(null); setError("");
-    } catch { setError("本机保存失败"); }
-  }
-  return <section>
-    <header><strong>Gemini 应用</strong><span>手动记录 {record.saved ? stamp.format(record.saved) : ""}</span>
-      <button onClick={() => { setDraft(editing ? null : record.notes); setError(""); }}>{editing ? "取消" : "录入"}</button></header>
-    {draft ? <form onSubmit={e => { e.preventDefault(); save(draft); }}>
-      <p>填写剩余百分比和本地重置时间。未知项可留空，清空后保存即删除。</p>
-      {draft.map((n, i) => {
-        const update = (change: Partial<Note>) => setDraft(draft.map((v, j) => i === j ? { ...v, ...change } : v));
-        return <div className="manual-row" key={i}><span>{periods[i]}</span>
-          <input type="number" min="0" max="100" step="any" placeholder="剩余 %" aria-label={periods[i] + "剩余百分比"} value={n.percent} onChange={e=>update({percent:e.target.value})}/>
-          <input type="datetime-local" aria-label={periods[i] + "重置时间"} value={n.time} onChange={e=>update({time:e.target.value})}/>
-        </div>;
-      })}
-      {error && <p role="alert">{error}</p>}<button type="submit">保存到本机</button>
-    </form> : record.saved ? record.notes.map((n,i) =>
-      <Line key={i} now={now} row={{label:periods[i], remaining:n.percent === "" ? null : Number(n.percent)/100, reset:n.time || null}}/>) :
-      <p>暂无自动数据。请在 gemini.google.com → 设置 → 使用限额查看。</p>}
-  </section>;
-}
-
 export function GoogleUsage() {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 15000);
     return () => window.clearInterval(timer);
   }, []);
-  return <div className="google-usage"><Antigravity now={now}/><Gemini now={now}/></div>;
+  return <div className="google-usage"><Antigravity now={now}/></div>;
 }
