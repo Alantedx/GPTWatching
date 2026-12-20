@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 type Row = { label: string; remaining: number | null; reset: string | null };
@@ -21,6 +22,15 @@ function Antigravity({ now }: { now: number }) {
   const [checked, setChecked] = useState(0);
   const [busy, setBusy] = useState(true);
   const [revision, refresh] = useState(0);
+  const [notice, setNotice] = useState({ text: "", until: 0 });
+  useEffect(() => {
+    if (!window.__TAURI_INTERNALS__) return;
+    const listener = listen<string>("antigravity-reset-due", ({ payload }) => {
+      setNotice({ text: payload, until: Date.now() + 15 * 60000 });
+      refresh(previous => previous + 1);
+    });
+    return () => { void listener.then(stop => stop()).catch(console.error); };
+  }, []);
   useEffect(() => {
     let active = true;
     let timer = 0;
@@ -48,6 +58,7 @@ function Antigravity({ now }: { now: number }) {
   return <section>
     <header><strong>Antigravity</strong><span>{busy ? "读取中…" : !error && checked ? stamp.format(checked) + " 更新" : ""}</span>
       <button disabled={busy} onClick={() => refresh(revision + 1)}>刷新</button></header>
+    {notice.until > now && <p role="status" style={{color: "var(--accent)"}}>{notice.text}</p>}
     {error && <p role="status">{error}</p>}
     {Array.from(groups, ([id, group]) => {
       const first = group[0];

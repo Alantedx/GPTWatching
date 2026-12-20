@@ -3026,6 +3026,7 @@ pub fn run() {
         })
         .setup(move |app| {
             create_tray(app.handle(), state.clone())?;
+            antigravity::start_reminders(app.handle().clone());
             notice::start(app.path().app_data_dir()?.join("reset-bulletin.json"));
             let stored_settings = read_stored_settings(app.handle()).unwrap_or_default();
             {

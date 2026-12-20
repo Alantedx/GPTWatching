@@ -91,7 +91,13 @@ fn read_quota() -> Result<Vec<Row>, String> {
 
 #[tauri::command]
 pub async fn antigravity_quota() -> Result<Vec<Row>, String> {
-    tauri::async_runtime::spawn_blocking(read_quota).await.map_err(|_| "额度读取中断")?
+    let result = tauri::async_runtime::spawn_blocking(read_quota).await.map_err(|_| "额度读取中断")?;
+    if let Ok(rows) = &result {
+        if let Ok(mut state) = REMINDERS.lock() {
+            state.update(rows, chrono::Utc::now().timestamp());
+        }
+    }
+    result
 }
 
 #[cfg(test)]
@@ -193,4 +199,112 @@ mod tests {
         );
         assert_eq!(rows[0].reset.as_deref(), Some("2027-01-02T13:30:00Z"));
     }
+}
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
+
+struct Reminders {
+    pending: BTreeMap<i64, BTreeSet<String>>,
+    sent: i64,
+}
+
+static REMINDERS: Mutex<Reminders> = Mutex::new(Reminders {
+    pending: BTreeMap::new(), sent: 0,
+});
+
+impl Reminders {
+    fn update(&mut self, rows: &[Row], now: i64) {
+        // Preserve just-due events if polling wins the race with the timer.
+        self.pending.retain(|time, _| *time <= now);
+        for row in rows {
+            let Some(time) = row.reset.as_deref().and_then(|s| DateTime::parse_from_rfc3339(s).ok()) else { continue };
+            let time = time.timestamp();
+            if time <= now || time <= self.sent { continue; }
+            let family = row.label.split_whitespace().next().unwrap_or("模型");
+            self.pending.entry(time).or_default().insert(family.to_owned());
+        }
+    }
+
+    fn take_due(&mut self, now: i64) -> Option<String> {
+        let mut names = BTreeSet::new();
+        while self.pending.first_key_value().is_some_and(|(time, _)| *time <= now) {
+            let (time, group) = self.pending.pop_first()?;
+            self.sent = time;
+            if now - time <= 900 { names.extend(group); }
+        }
+        if names.is_empty() { return None; }
+        Some(names.into_iter().collect::<Vec<_>>().join("、"))
+    }
+}
+
+fn toast(app_id: &str, body: &str) -> windows::core::Result<()> {
+    use windows::{core::HSTRING, Data::Xml::Dom::XmlDocument, UI::Notifications::{ToastNotification, ToastNotificationManager}};
+    let doc = XmlDocument::new()?;
+    doc.LoadXml(&HSTRING::from(r#"<toast><visual><binding template="ToastGeneric"><text>Antigravity 额度提醒</text><text> </text></binding></visual></toast>"#))?;
+    doc.GetElementsByTagName(&HSTRING::from("text"))?.Item(1)?.SetInnerText(&HSTRING::from(body))?;
+    let notifier = ToastNotificationManager::CreateToastNotifierWithId(&HSTRING::from(app_id))?;
+    notifier.Show(&ToastNotification::CreateToastNotification(&doc)?)
+}
+
+pub fn start_reminders(app: tauri::AppHandle) {
+    use tauri::Emitter;
+    use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
+    std::thread::spawn(move || {
+        // Dedicated WinRT apartment lives until the application exits.
+        if unsafe { RoInitialize(RO_INIT_MULTITHREADED) }.is_err() {
+            super::diagnostics::record("antigravity notification initialization failed");
+            return;
+        }
+        loop {
+            std::thread::sleep(Duration::from_secs(5));
+            let names = REMINDERS.lock().ok().and_then(|mut s| s.take_due(chrono::Utc::now().timestamp()));
+            if let Some(names) = names {
+                let body = format!("{names} 已到预计重置时间，请查看最新剩余额度。");
+                if let Err(e) = toast(&app.config().identifier, &body) {
+                    super::diagnostics::record(&format!("antigravity notification failed {:?}", e.code()));
+                }
+                let _ = app.emit("antigravity-reset-due", body);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod reminder_tests {
+    use super::*;
+    fn row(label: &str, time: i64) -> Row {
+        Row { label: label.into(), remaining: Some(0.1), reset: DateTime::from_timestamp(time, 0).map(|t| t.to_rfc3339()) }
+    }
+    #[test]
+    fn group_once_and_keep_other_times() {
+        let mut s = Reminders { pending: BTreeMap::new(), sent: 0 };
+        let rows = [row("Gemini A",100),row("Gemini B",100),row("Orchestrator",100),row("Claude",110)];
+        s.update(&rows, 90);
+        assert_eq!(s.take_due(99), None);
+        s.update(&rows, 100);
+        assert_eq!(s.take_due(100).as_deref(),Some("Gemini、Orchestrator"));
+        s.update(&rows, 101);
+        assert_eq!(s.take_due(101),None);
+        assert_eq!(s.take_due(110).as_deref(),Some("Claude"));
+    }
+    #[test]
+    fn ignore_stale_and_rescheduled() {
+        let mut s = Reminders { pending: BTreeMap::new(), sent: 0 };
+        s.update(&[row("A",50)], 10);
+        s.update(&[row("A",200)], 20);
+        assert_eq!(s.take_due(50),None);
+        assert_eq!(s.take_due(1200),None);
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "sends one clearly marked test notification on an installed desktop"]
+fn local_notification_smoke_test() {
+    use windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED};
+    unsafe { RoInitialize(RO_INIT_MULTITHREADED).unwrap(); }
+    let result = toast("net.local.codex-info", "通知测试 · 此消息不代表额度已重置。");
+    unsafe { RoUninitialize(); }
+    result.unwrap();
 }

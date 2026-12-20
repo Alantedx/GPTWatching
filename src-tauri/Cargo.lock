@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "gptwatching"
-version = "1.0.57"
+version = "1.0.58"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
