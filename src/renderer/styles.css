@@ -983,3 +983,22 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
   0%, 15%, 100% { background: #38210d; color: #ffd16a; border-color: #ffad30; box-shadow: none; }
   45%, 65% { background: #ffce45; color: #321800; border-color: #fff4ad; box-shadow: 0 0 12px #ffae387d; }
 }
+
+.google-usage { margin: 0 16px 14px; font-size: 12px; color: var(--muted-strong); -webkit-app-region: no-drag; }
+.google-usage section { background: var(--panel); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
+.google-usage header { display: flex; align-items: center; gap: 9px; margin-bottom: 4px; }
+.google-usage header strong { color: var(--text); font-size: 14px; margin-right: auto; }
+.google-usage header span, .google-usage p { color: var(--muted); font-size: 11px; }
+.google-usage p { margin: 5px 0 0; line-height: 1.55; overflow-wrap: anywhere; }
+.google-usage button { color: var(--accent); background: var(--accent-soft); border: 0; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+.google-usage button:disabled { opacity: .6; }
+.google-usage summary { cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.google-usage summary::before { content: "▸"; color: var(--muted); }
+.google-usage details[open] summary::before { content: "▾"; }
+.other-line { display: grid; flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr) 64px 129px; align-items: center; line-height: 26px; }
+.other-line span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.other-line strong { color: var(--accent); text-align: right; }
+.other-line span:last-child { text-align: right; font-size: 11px; }
+.manual-row { display: grid; grid-template-columns: 45px 80px minmax(0, 1fr); align-items: center; gap: 6px; margin: 8px 0; }
+.manual-row input { min-width: 0; padding: 5px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+.google-usage [role=alert] { color: #ffb281; }

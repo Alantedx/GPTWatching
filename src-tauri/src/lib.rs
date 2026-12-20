@@ -2,6 +2,7 @@ mod diagnostics;
 mod claude;
 mod claude_host;
 mod analytics;
+mod antigravity;
 mod notice;
 mod sampling;
 mod monitors;
@@ -3003,6 +3004,7 @@ pub fn run() {
             get_usage_snapshot,
             get_usage_comparison,
             notice::reset_bulletin,
+            antigravity::antigravity_quota,
             get_settings,
             set_usage_mode,
             monitors::get_monitors,

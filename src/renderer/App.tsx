@@ -1,3 +1,4 @@
+import { GoogleUsage } from "./GoogleUsage";
 import { ArrowLeftRight, ChevronDown, ChevronUp } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -453,6 +454,7 @@ export function App() {
             )}
           </>
         ) : <div className="error-panel">{error || "正在读取数据"}</div>}
+        <GoogleUsage />
         </div></div>
         <UsageComparison dshEnabled={settings?.dshMonitoringEnabled ?? false} view={analyticsView} onViewChange={setAnalyticsView} snapshot={snapshot} contentRef={comparisonRef} />
 
