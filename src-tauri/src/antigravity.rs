@@ -19,18 +19,31 @@ pub struct Row {
 }
 
 fn parse(data: &Value) -> Result<Vec<Row>, String> {
-    let models = data.pointer("/userStatus/cascadeModelConfigData/clientModelConfigs")
-        .and_then(Value::as_array).ok_or("Antigravity 未返回模型额度")?;
-    let rows: Vec<_> = models.iter().filter_map(|model| {
-        let label = model["label"].as_str()?.trim();
-        if label.is_empty() { return None; }
-        let quota = model.get("quotaInfo")?;
-        let remaining = quota["remainingFraction"].as_f64().filter(|n| (0.0..=1.0).contains(n));
-        let reset = quota["resetTime"].as_str()
-            .filter(|s| DateTime::parse_from_rfc3339(s).is_ok()).map(str::to_owned);
-        Some(Row { label: label.to_owned(), remaining, reset })
-    }).collect();
-    if rows.is_empty() { return Err("Antigravity 暂无额度，请确认已登录".into()); }
+    let groups = data.pointer("/response/groups").and_then(Value::as_array)
+        .ok_or("Antigravity 未返回分组额度")?;
+    let mut rows = Vec::new();
+    for group in groups {
+        let Some(name) = group["displayName"].as_str() else { continue };
+        let family = match name.trim() {
+            "Gemini Models" => "Gemini",
+            "Claude and GPT models" => "Claude/GPT",
+            "" => continue,
+            other => other,
+        };
+        let Some(buckets) = group["buckets"].as_array() else { continue };
+        for bucket in buckets {
+            let window = match bucket["window"].as_str() {
+                Some("weekly") => "每周",
+                Some("5h") => "5 小时",
+                _ => continue,
+            };
+            let remaining = bucket["remainingFraction"].as_f64().filter(|n| (0.0..=1.0).contains(n));
+            let reset = bucket["resetTime"].as_str()
+                .filter(|s| DateTime::parse_from_rfc3339(s).is_ok()).map(str::to_owned);
+            rows.push(Row { label: format!("{family} · {window}"), remaining, reset });
+        }
+    }
+    if rows.is_empty() { return Err("Antigravity 暂无可用的分组额度".into()); }
     Ok(rows)
 }
 
@@ -89,7 +102,7 @@ fn request(hub: &Hub, method: &str, body: &Value) -> Result<reqwest::blocking::R
 
 fn read_quota() -> Result<Vec<Row>, String> {
     let hub = active_hub().ok_or("请启动 Antigravity 桌面端并登录")?;
-    let response = request(&hub, "GetUserStatus", &serde_json::json!({"metadata":{"ideName":"antigravity"}}))?;
+    let response = request(&hub, "RetrieveUserQuotaSummary", &serde_json::json!({}))?;
     let data = serde_json::from_reader(response.take(4_000_000)).map_err(|_| "Antigravity 响应格式异常")?;
     parse(&data)
 }
@@ -111,6 +124,84 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn parses_weekly_and_five_hour_buckets_and_ignores_user_status() {
+
+        let value = serde_json::json!({
+            "response": {
+                "userStatus": {
+                    "buckets": [
+                        {
+                            "window": "weekly",
+                            "remainingFraction": 0.01,
+                            "resetTime": "2024-01-01T00:00:00Z"
+                        },
+                        {
+                            "window": "5h",
+                            "remainingFraction": 0.02,
+                            "resetTime": "2024-01-01T00:05:00Z"
+                        }
+                    ]
+                },
+                "groups": [
+                    {
+                        "displayName": "Claude and GPT models",
+                        "buckets": [
+                            {
+                                "window": "weekly",
+                                "remainingFraction": 0.63,
+                                "resetTime": "2025-01-06T00:00:00Z"
+                            },
+                            {
+                                "window": "5h",
+                                "remainingFraction": 0.25,
+                                "resetTime": "2025-01-01T05:00:00Z"
+                            }
+                        ]
+                    }
+                ]
+            }
+        });
+
+        let rows = parse(&value).expect("parse should succeed");
+
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].label, "Claude/GPT · 每周");
+        assert_eq!(rows[0].remaining, Some(0.63));
+        assert!(rows[0].reset.is_some());
+        assert_eq!(rows[1].label, "Claude/GPT · 5 小时");
+        assert_eq!(rows[1].remaining, Some(0.25));
+        assert!(rows[1].reset.is_some());
+        assert!(rows.iter().all(|row| row.remaining != Some(0.01)));
+        assert!(rows.iter().all(|row| row.remaining != Some(0.02)));
+    }
+
+    #[test]
+    fn missing_remaining_fraction_is_none_not_full() {
+
+        let value = serde_json::json!({
+            "response": {
+                "groups": [
+                    {
+                        "displayName": "Claude and GPT models",
+                        "buckets": [
+                            {
+                                "window": "weekly",
+                                "resetTime": "2025-01-06T00:00:00Z"
+                            }
+                        ]
+                    }
+                ]
+            }
+        });
+
+        let rows = parse(&value).expect("parse should succeed");
+
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].label, "Claude/GPT · 每周");
+        assert_eq!(rows[0].remaining, None);
+        assert_ne!(rows[0].remaining, Some(1.0));
+    }
+    #[test]
     #[ignore = "requires a signed-in local Antigravity desktop"]
     fn live_quota() {
         let rows = read_quota().unwrap();
@@ -118,94 +209,19 @@ mod tests {
         println!("QUOTA{}", serde_json::to_string(&rows).unwrap());
     }
     #[test]
-    fn parse_reads_configs_and_preserves_actual_zero_remaining() {
-        let data = json!({
-            "userStatus": {
-                "cascadeModelConfigData": {
-                    "clientModelConfigs": [
-                        {
-                            "label": "Gemini",
-                            "quotaInfo": {
-                                "remainingFraction": 0.55,
-                                "resetTime": "2027-01-02T13:30:00Z"
-                            }
-                        },
-                        {
-                            "label": "Gemini Zero",
-                            "quotaInfo": {
-                                "remainingFraction": 0.0,
-                                "resetTime": "2027-01-02T14:30:00Z"
-                            }
-                        }
-                    ]
-                }
-            }
-        });
-
-        let rows = parse(&data).expect("valid quota payload should parse");
-
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].remaining, Some(0.55));
-        assert_eq!(rows[0].reset.as_deref(), Some("2027-01-02T13:30:00Z"));
-        assert_eq!(rows[1].remaining, Some(0.0), "a real zero must not become None");
-        assert_eq!(rows[1].reset.as_deref(), Some("2027-01-02T14:30:00Z"));
-    }
-
-    #[test]
-    fn parse_rejects_invalid_time_and_keeps_reset_when_fraction_is_missing() {
-        let invalid_time = json!({
-            "userStatus": {
-                "cascadeModelConfigData": {
-                    "clientModelConfigs": [
-                        {
-                            "label": "Gemini",
-                            "quotaInfo": {
-                                "remainingFraction": 0.55,
-                                "resetTime": "not-a-valid-rfc3339-time"
-                            }
-                        }
-                    ]
-                }
-            }
-        });
-
-        // Invalid input may be rejected with Err or have reset normalized to None,
-        // but an invalid timestamp must never be returned as Row.reset.
-        if let Ok(rows) = parse(&invalid_time) {
-            assert_eq!(rows.len(), 1, "invalid time must not silently drop the config");
-            assert_eq!(rows[0].remaining, Some(0.55));
-            assert!(
-                rows[0].reset.is_none(),
-                "an invalid resetTime must not be retained"
-            );
-        }
-
-        let missing_fraction = json!({
-            "userStatus": {
-                "cascadeModelConfigData": {
-                    "clientModelConfigs": [
-                        {
-                            "label": "Gemini",
-                            "quotaInfo": {
-                                "resetTime": "2027-01-02T13:30:00Z"
-                            }
-                        }
-                    ]
-                }
-            }
-        });
-
-        let rows = parse(&missing_fraction).expect("missing remainingFraction should still parse");
-
-        assert_eq!(rows.len(), 1);
-        assert!(
-            rows[0].remaining.is_none(),
-            "a missing fraction must not be filled with zero"
-        );
-        assert_eq!(rows[0].reset.as_deref(), Some("2027-01-02T13:30:00Z"));
+    fn summary_zero_and_invalid_fields() {
+        let data = json!({"response":{"groups":[{"displayName":"Gemini Models","buckets":[
+            {"window":"weekly","remainingFraction":0.0,"resetTime":"invalid"},
+            {"window":"5h","remainingFraction":1.1,"resetTime":"2027-01-02T13:30:00Z"}
+        ]}]}});
+        let rows = parse(&data).unwrap();
+        assert_eq!(rows[0].remaining, Some(0.0));
+        assert_eq!(rows[0].reset, None);
+        assert_eq!(rows[1].remaining, None);
+        assert_eq!(rows[1].reset.as_deref(), Some("2027-01-02T13:30:00Z"));
+        assert!(parse(&json!({"userStatus":{}})).is_err());
     }
 }
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
@@ -226,7 +242,7 @@ impl Reminders {
             let Some(time) = row.reset.as_deref().and_then(|s| DateTime::parse_from_rfc3339(s).ok()) else { continue };
             let time = time.timestamp();
             if time <= now || time <= self.sent { continue; }
-            let family = row.label.split_whitespace().next().unwrap_or("模型");
+            let family = row.label.as_str();
             self.pending.entry(time).or_default().insert(family.to_owned());
         }
     }
@@ -284,11 +300,11 @@ mod reminder_tests {
     #[test]
     fn group_once_and_keep_other_times() {
         let mut s = Reminders { pending: BTreeMap::new(), sent: 0 };
-        let rows = [row("Gemini A",100),row("Gemini B",100),row("Orchestrator",100),row("Claude",110)];
+        let rows = [row("Gemini · 每周",100),row("Gemini · 每周",100),row("Orchestrator",100),row("Claude",110)];
         s.update(&rows, 90);
         assert_eq!(s.take_due(99), None);
         s.update(&rows, 100);
-        assert_eq!(s.take_due(100).as_deref(),Some("Gemini、Orchestrator"));
+        assert_eq!(s.take_due(100).as_deref(),Some("Gemini · 每周、Orchestrator"));
         s.update(&rows, 101);
         assert_eq!(s.take_due(101),None);
         assert_eq!(s.take_due(110).as_deref(),Some("Claude"));
