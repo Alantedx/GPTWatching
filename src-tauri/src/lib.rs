@@ -777,7 +777,7 @@ fn find_codex_cli_path() -> Option<PathBuf> {
 fn read_codex_app_server() -> Option<Value> {
     let codex_path = find_codex_cli_path()?;
     let mut child = Command::new(codex_path)
-        .args(["app-server", "--listen", "stdio://"])
+        .args(["-c", "features.respect_system_proxy=true", "app-server", "--listen", "stdio://"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -2010,6 +2010,82 @@ fn set_latest_tray_usage(app: &AppHandle, snapshot: &UsageSnapshot) {
     update_taskbar_display(app, &state);
 }
 
+fn apply_reset_result(
+    snapshot: &mut UsageSnapshot,
+    result: Result<(Option<ResetCredits>, Vec<ResetChance>), String>,
+) {
+    match result {
+        Ok((credits, resets)) => {
+            snapshot.reset_credits = credits;
+            snapshot.resets = resets;
+        }
+        Err(_) => {
+            // Keep the app-server limits and any reset details already supplied.
+            snapshot.usage_warning = Some("重置次数接口暂不可用，额度已更新。".into());
+        }
+    }
+}
+
+#[cfg(test)]
+mod reset_fallback_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn reset_error_keeps_windows_and_sets_usage_warning() {
+        let mut snapshot = snapshot_from_app_server(
+            json!({
+                "rateLimits": {
+                    "rateLimits": {
+                        "primary": {
+                            "resetsAt": 1800000000, "usedPercent": 44,
+                            "windowDurationMins": 300
+                        },
+                        "secondary": {
+                            "resetsAt": 1800000000, "usedPercent": 12,
+                            "windowDurationMins": 10080
+                        }
+                    }
+                }
+            }),
+            None,
+        )
+        .expect("expected snapshot from app server payload").snapshot;
+
+        apply_reset_result(&mut snapshot, Err("offline".to_string()));
+
+        assert_eq!(snapshot.windows.len(), 2);
+        assert!(snapshot.usage_warning.is_some());
+    }
+
+    #[test]
+    fn reset_success_has_no_warning() {
+        let mut snapshot = snapshot_from_app_server(
+            json!({
+                "rateLimits": {
+                    "rateLimits": {
+                        "primary": {
+                            "resetsAt": 1800000000, "usedPercent": 44,
+                            "windowDurationMins": 300
+                        },
+                        "secondary": {
+                            "resetsAt": 1800000000, "usedPercent": 12,
+                            "windowDurationMins": 10080
+                        }
+                    }
+                }
+            }),
+            None,
+        )
+        .expect("expected snapshot from app server payload").snapshot;
+
+        apply_reset_result(&mut snapshot, Ok((None, vec![])));
+
+        assert!(snapshot.usage_warning.is_none());
+    }
+
+}
+
 fn fetch_reset_credits_from_chatgpt() -> Result<(Option<ResetCredits>, Vec<ResetChance>), String> {
     let (auth_file, mut auth) = load_codex_auth()?;
     let client = Client::builder()
@@ -2241,10 +2317,7 @@ fn get_usage_snapshot_blocking(app: AppHandle) -> Result<UsageSnapshot, String> 
     snapshot.source_path = discovered.source_path;
     snapshot.account_source = discovered.account_source;
     if snapshot.account_source == "codexAppServer" {
-        let (reset_credits, resets) = fetch_reset_credits_from_chatgpt()
-            .map_err(|error| format!("读取重置机会失败: {error}"))?;
-        snapshot.reset_credits = reset_credits;
-        snapshot.resets = resets;
+        apply_reset_result(&mut snapshot, fetch_reset_credits_from_chatgpt());
     }
     let state = app.state::<AppState>();
     let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
