@@ -3,6 +3,7 @@ mod claude;
 mod claude_host;
 mod analytics;
 mod antigravity;
+mod updater;
 mod notice;
 mod sampling;
 mod monitors;
@@ -3098,6 +3099,8 @@ pub fn run() {
             set_settings_open,
             install_claude_bridge,
             set_claude_monitoring_enabled,
+            updater::check_update,
+            updater::install_update,
             set_antigravity_monitoring_enabled,
             set_dsh_monitoring_enabled,
             set_launch_at_startup,

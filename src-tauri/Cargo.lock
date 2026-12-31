@@ -1179,13 +1179,15 @@ dependencies = [
 
 [[package]]
 name = "gptwatching"
-version = "1.0.63"
+version = "1.0.64"
 dependencies = [
  "chrono",
  "dirs 6.0.0",
  "reqwest 0.12.28",
+ "semver",
  "serde",
  "serde_json",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",

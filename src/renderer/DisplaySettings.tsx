@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { version } from "../../package.json";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { AppSettings, MonitorOption } from "../shared/types";
@@ -86,9 +88,44 @@ export function DisplaySettings({ settings, onChange, onClose }: {
           </select>
           <p>开启后，可在「用量对比」查看 DSH 的本机 Token 统计。关闭后停止读取 DSH 缓存。</p>
         </div>
+        <VersionSettings />
         {saving && <p role="status">正在保存…</p>}
         {error && <p className="settings-error" role="alert">{error}</p>}
       </section>
     </div>
   );
+}
+
+function VersionSettings() {
+  const [available, setAvailable] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  async function update() {
+    setBusy(true);
+    try {
+      if (available) {
+        setMessage("正在从 GitHub 下载并校验安装包…");
+        await invoke("install_update", { version: available });
+        setMessage("安装程序已启动。");
+      } else {
+        setMessage("正在查询 GitHub 正式版…");
+        const next = await invoke<string | null>("check_update");
+        setAvailable(next);
+        setMessage(next ? "发现 v" + next + "，安装时将退出并重新启动 GPTWatching。" : "没有更新的正式版本。");
+      }
+    } catch (error) {
+      setAvailable(null);
+      setMessage(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <div className="dsh-connection update-section">
+    <div><strong>当前版本 v{version}</strong>
+      <button type="button" disabled={busy} onClick={() => void update()}>
+        {busy ? (available ? "下载中…" : "检查中…") : available ? "下载并安装" : "检查更新"}
+      </button>
+    </div>
+    <p role="status">{message || "从 GitHub Releases 获取正式版。"}</p>
+  </div>;
 }

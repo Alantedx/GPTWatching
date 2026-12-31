@@ -1,6 +1,6 @@
 [package]
 name = "gptwatching"
-version = "1.0.63"
+version = "1.0.64"
 description = "Codex usage desktop widget"
 authors = ["CodexInfo"]
 edition = "2021"
@@ -13,6 +13,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+semver = "1"
+sha2 = "0.10"
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "6"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "system-proxy"] }

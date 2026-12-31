@@ -1004,3 +1004,7 @@ button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); 
 .chart-item[data-series="third"] { --bar-color: #ffbb72; }
 .provider-days th:first-child { width: 15%; }
 .provider-days :is(th,td):not(:first-child) { text-align: right; font-size: 12px; }
+
+.update-section > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.display-settings .update-section button { color: var(--accent); background: var(--accent-soft); padding: 7px 12px; border-radius: 7px; }
+.display-settings .update-section button:disabled { opacity: .65; cursor: progress; }
