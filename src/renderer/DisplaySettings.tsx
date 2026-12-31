@@ -69,13 +69,22 @@ export function DisplaySettings({ settings, onChange, onClose }: {
         </select>
         <p>悬浮条和展开面板一起移动。断开时暂用主屏，重连后恢复。</p>
         <div className="dsh-connection">
+          <label htmlFor="ag-monitoring">启用 Antigravity 监控</label>
+          <select id="ag-monitoring" value={settings.antigravityMonitoringEnabled ? "on" : "off"} disabled={saving}
+            onChange={(event) => { const enabled = event.target.value === "on"; void save(() => desktopApi.setAntigravityMonitoringEnabled(enabled)); }}>
+            <option value="off">关闭</option>
+            <option value="on">开启</option>
+          </select>
+          <p>显示额度、重置提醒和本机 Token 用量。退出应用后保留最近 7 天的用量快照。</p>
+        </div>
+        <div className="dsh-connection">
           <label htmlFor="dsh-monitoring">启用 DSH 监控</label>
           <select id="dsh-monitoring" value={settings.dshMonitoringEnabled ? "on" : "off"} disabled={saving}
             onChange={(event) => { const enabled = event.target.value === "on"; void save(() => desktopApi.setDshMonitoringEnabled(enabled)); }}>
             <option value="off">关闭</option>
             <option value="on">开启</option>
           </select>
-          <p>开启后，可在「用量对比」查看 Codex、Antigravity 与 DSH 的本机 Token 统计。关闭后停止读取 DSH 缓存。</p>
+          <p>开启后，可在「用量对比」查看 DSH 的本机 Token 统计。关闭后停止读取 DSH 缓存。</p>
         </div>
         {saving && <p role="status">正在保存…</p>}
         {error && <p className="settings-error" role="alert">{error}</p>}

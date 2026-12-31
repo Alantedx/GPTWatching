@@ -251,15 +251,17 @@ fn read_dsh() -> Result<(HashMap<String, f64>, String), String> {
     Ok((dsh_days(raw.as_bytes())?, DateTime::<Utc>::from(updated).to_rfc3339()))
 }
 
-pub(super) fn compare_providers(samples: &[TokenUsageSample], enabled: bool) -> Result<ProviderComparison, String> {
-    let dsh_data = enabled.then(read_dsh).and_then(Result::ok);
+pub(super) fn compare_providers(samples: &[TokenUsageSample], app: &tauri::AppHandle, settings: super::StoredSettings) -> Result<ProviderComparison, String> {
+    let dsh_data = settings.dsh_monitoring_enabled.then(read_dsh).and_then(Result::ok);
     let updated_at = dsh_data.as_ref().map(|(_, updated)| updated.clone());
     let today = chrono::Local::now().date_naive();
-    let ag = super::antigravity::token_days(today);
+    let (ag, antigravity_error) = if settings.antigravity_monitoring_enabled {
+        super::antigravity::cached_days(app, today)
+    } else { (Default::default(), None) };
     let mut days: Vec<_> = (0..7).map(|offset| {
         let date = (today - Duration::days(offset)).to_string();
         DayUsage {
-            antigravity: ag.as_ref().ok().and_then(|map| map.get(&date).copied()),
+            antigravity: ag.get(&date).copied(),
             dsh: dsh_data.as_ref().and_then(|(map, _)| map.get(&date).copied()),
             date, codex: None,
         }
@@ -272,7 +274,7 @@ pub(super) fn compare_providers(samples: &[TokenUsageSample], enabled: bool) -> 
             *day.codex.get_or_insert(0.0) += total;
         }
     }
-    Ok(ProviderComparison { days, updated_at, antigravity_error: ag.err() })
+    Ok(ProviderComparison { days, updated_at, antigravity_error })
 }
 fn summarize(
     start: DateTime<Utc>,

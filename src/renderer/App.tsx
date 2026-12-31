@@ -454,9 +454,9 @@ export function App() {
             )}
           </>
         ) : <div className="error-panel">{error || "正在读取数据"}</div>}
-        <GoogleUsage />
+        {settings?.antigravityMonitoringEnabled && <GoogleUsage />}
         </div></div>
-        <UsageComparison dshEnabled={settings?.dshMonitoringEnabled ?? false} view={analyticsView} onViewChange={setAnalyticsView} snapshot={snapshot} contentRef={comparisonRef} />
+        <UsageComparison agEnabled={!!settings?.antigravityMonitoringEnabled} dshEnabled={settings?.dshMonitoringEnabled ?? false} view={analyticsView} onViewChange={setAnalyticsView} snapshot={snapshot} contentRef={comparisonRef} />
 
         {loading && <div className="loading-sheen" />}
         {settingsOpen && settings && <DisplaySettings settings={settings} onChange={setSettings} onClose={() => setSettingsOpen(false)} />}

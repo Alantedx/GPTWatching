@@ -108,11 +108,18 @@ fn read_quota() -> Result<Vec<Row>, String> {
 }
 
 #[tauri::command]
-pub async fn antigravity_quota() -> Result<Vec<Row>, String> {
+pub async fn antigravity_quota(app: tauri::AppHandle) -> Result<Vec<Row>, String> {
+    if !super::read_stored_settings(&app)?.antigravity_monitoring_enabled {
+        return Err("监控已关闭".into());
+    }
+    let owner = app.clone();
+    tauri::async_runtime::spawn_blocking(move || cached_days(&owner, chrono::Local::now().date_naive()));
     let result = tauri::async_runtime::spawn_blocking(read_quota).await.map_err(|_| "额度读取中断")?;
     if let Ok(rows) = &result {
         if let Ok(mut state) = REMINDERS.lock() {
-            state.update(rows, chrono::Utc::now().timestamp());
+            if super::read_stored_settings(&app)?.antigravity_monitoring_enabled {
+                state.update(rows, chrono::Utc::now().timestamp());
+            }
         }
     }
     result
@@ -416,5 +423,141 @@ mod token_tests {
             None
         );
         assert_eq!(usage_total(&json!({ "cacheReadTokens": true })), None);
+    }
+}
+
+pub(super) fn clear_reminders() {
+    if let Ok(mut state) = REMINDERS.lock() {
+        state.pending.clear();
+    }
+}
+
+type Days = BTreeMap<String, u64>;
+
+fn merge_days(old: &mut Days, new: Days, today: chrono::NaiveDate) {
+    old.extend(new);
+    old.retain(|key, _| key.parse::<chrono::NaiveDate>().is_ok_and(|d|
+        (0..7).contains(&(today - d).num_days())));
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct TokenCache {
+    days: Days,
+    checked: String,
+}
+
+pub(super) fn cached_days(app: &tauri::AppHandle, today: chrono::NaiveDate) -> (Days, Option<String>) {
+    static LOCK: Mutex<()> = Mutex::new(());
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if !super::read_stored_settings(app).is_ok_and(|s| s.antigravity_monitoring_enabled) {
+        return (Days::new(), None);
+    }
+    let Ok(path) = super::settings_path(app).map(|p| p.with_file_name("antigravity-tokens.json")) else {
+        return (Days::new(), Some("无法访问缓存目录".into()));
+    };
+    let mut cache: TokenCache = fs::read(&path).ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    merge_days(&mut cache.days, Days::new(), today);
+    let live = token_days(today);
+    let fresh = match live {
+        Ok(days) if !days.is_empty() => days,
+        result => {
+            let reason = result.err().unwrap_or_else(|| "未读取到新记录".into());
+            let note = if cache.days.is_empty() {
+                format!("{reason}，暂无近 7 天快照")
+            } else {
+                format!("{reason}，显示 {} 的快照", cache.checked)
+            };
+            return (cache.days, Some(note));
+        }
+    };
+    let mixed = cache.days.keys().any(|k| !fresh.contains_key(k));
+    merge_days(&mut cache.days, fresh, today);
+    cache.checked = chrono::Local::now().format("%m/%d %H:%M").to_string();
+    let tmp = path.with_extension("tmp");
+    let saved = fs::write(&tmp, serde_json::to_vec(&cache).unwrap_or_default())
+        .and_then(|_| fs::rename(&tmp, &path));
+    let note = if saved.is_err() { Some("快照保存失败".into()) }
+        else if mixed { Some("部分日期沿用本机快照".into()) } else { None };
+    (cache.days, note)
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+    use chrono::NaiveDate;
+    use std::collections::BTreeMap;
+
+    fn day_key(d: NaiveDate) -> String {
+        d.format("%Y-%m-%d").to_string()
+    }
+
+    fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    #[test]
+    fn merge_days_keeps_window_overwrites_and_preserves_missing_days() {
+        let today = date(2024, 3, 10); // 有效窗口：2024-03-04 ..= 2024-03-10
+
+        let mut old = BTreeMap::from([
+            (day_key(date(2024, 3, 3)), 100u64), // 窗外，应删除
+            (day_key(date(2024, 3, 4)), 1),      // 新输入缺失，沿用旧值
+            (day_key(date(2024, 3, 5)), 2),      // 新输入缺失，沿用旧值
+            (day_key(date(2024, 3, 6)), 3),      // 同日覆盖，不累加
+            (day_key(date(2024, 3, 10)), 10),    // 同日覆盖当天
+        ]);
+
+        let new = BTreeMap::from([
+            (day_key(date(2024, 3, 2)), 77u64), // 窗外，应忽略
+            (day_key(date(2024, 3, 6)), 30),    // 覆盖为 30，而非 3 + 30
+            (day_key(date(2024, 3, 8)), 8),     // 窗口内新增日
+            (day_key(date(2024, 3, 10)), 50),   // 覆盖为 50
+        ]);
+
+        merge_days(&mut old, new, today);
+
+        let expected = BTreeMap::from([
+            (day_key(date(2024, 3, 4)), 1u64),
+            (day_key(date(2024, 3, 5)), 2),
+            (day_key(date(2024, 3, 6)), 30),
+            (day_key(date(2024, 3, 8)), 8),
+            (day_key(date(2024, 3, 10)), 50),
+        ]);
+        assert_eq!(old, expected);
+    }
+
+    #[test]
+    fn merge_days_handles_cross_year_and_empty_new_keeps_valid_days() {
+        let today = date(2024, 1, 3); // 有效窗口：2023-12-28 ..= 2024-01-03
+
+        let mut old = BTreeMap::from([
+            (day_key(date(2023, 12, 27)), 1u64), // 窗外，应删除
+            (day_key(date(2023, 12, 28)), 10),
+            (day_key(date(2023, 12, 31)), 31),
+            (day_key(date(2024, 1, 1)), 11),
+            (day_key(date(2024, 1, 2)), 12),
+        ]);
+
+        let new = BTreeMap::from([
+            (day_key(date(2023, 12, 27)), 99u64), // 窗外，应忽略
+            (day_key(date(2023, 12, 31)), 88),    // 跨年同日覆盖
+            (day_key(date(2024, 1, 3)), 13),      // 当天
+        ]);
+
+        merge_days(&mut old, new, today);
+
+        let after_merge = BTreeMap::from([
+            (day_key(date(2023, 12, 28)), 10u64),
+            (day_key(date(2023, 12, 31)), 88),
+            (day_key(date(2024, 1, 1)), 11),
+            (day_key(date(2024, 1, 2)), 12),
+            (day_key(date(2024, 1, 3)), 13),
+        ]);
+        assert_eq!(old, after_merge);
+
+        // new 为空时，旧值中的有效日期应原样保留。
+        merge_days(&mut old, BTreeMap::new(), today);
+        assert_eq!(old, after_merge);
     }
 }

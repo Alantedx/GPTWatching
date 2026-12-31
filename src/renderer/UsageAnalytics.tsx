@@ -55,8 +55,8 @@ export function UsageAnalytics({ snapshot, view, onToggle }: {
   </div></div>;
 }
 
-export function UsageComparison({ dshEnabled, snapshot, view, onViewChange, contentRef }: {
-  dshEnabled: boolean; snapshot: UsageSnapshot | null; view: View | null; onViewChange: (view: View | null) => void;
+export function UsageComparison({ agEnabled, dshEnabled, snapshot, view, onViewChange, contentRef }: {
+  agEnabled: boolean; dshEnabled: boolean; snapshot: UsageSnapshot | null; view: View | null; onViewChange: (view: View | null) => void;
   contentRef: RefObject<HTMLDivElement | null>;
 }) {
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -83,9 +83,9 @@ export function UsageComparison({ dshEnabled, snapshot, view, onViewChange, cont
     <header className="comparison-head"><strong id="comparison-title">用量对比</strong><button ref={closeButton} onClick={() => onViewChange(null)} aria-label="关闭用量对比"><X size={18} /></button></header>
     <div className="analytics-view-tabs" role="group" aria-label="对比方式">
       <button aria-pressed={view === "cycle"} onClick={() => onViewChange("cycle")}>本周期 / 上周期</button>
-      <button aria-pressed={view === "providers"} onClick={() => onViewChange("providers")}>Codex / Antigravity{dshEnabled && " / DSH"}</button>
+      <button aria-pressed={view === "providers"} onClick={() => onViewChange("providers")}>Codex{agEnabled && " / Antigravity"}{dshEnabled && " / DSH"}</button>
     </div>
-    {view === "providers" ? <CrossProviderComparison dshEnabled={dshEnabled} /> : <CycleChart snapshot={snapshot} />}
+    {view === "providers" ? <CrossProviderComparison key={String(agEnabled)+String(dshEnabled)} agEnabled={agEnabled} dshEnabled={dshEnabled} /> : <CycleChart snapshot={snapshot} />}
   </div></section></div>;
 }
 
@@ -196,7 +196,7 @@ function CycleChart({ snapshot }: { snapshot: UsageSnapshot | null }) {
   </div>;
 }
 
-function CrossProviderComparison({ dshEnabled }: { dshEnabled: boolean }) {
+function CrossProviderComparison({ agEnabled, dshEnabled }: { agEnabled: boolean; dshEnabled: boolean }) {
   const [data, setData] = useState<ProviderComparison | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -217,14 +217,14 @@ function CrossProviderComparison({ dshEnabled }: { dshEnabled: boolean }) {
   }, []);
   if (error) return <div className="comparison-state" role="status"><strong>暂时无法对比</strong><p>{error}</p></div>;
   if (!data) return <div className="comparison-state" role="status">正在读取本机统计…</div>;
-  return <TokenComparison data={data} dshEnabled={dshEnabled} />;
+  return <TokenComparison data={data} agEnabled={agEnabled} dshEnabled={dshEnabled} />;
 }
 
-function TokenComparison({ data, dshEnabled }: { data: ProviderComparison; dshEnabled: boolean }) {
+function TokenComparison({ data, agEnabled, dshEnabled }: { data: ProviderComparison; agEnabled: boolean; dshEnabled: boolean }) {
   const [rangeIndex, select] = useState(2);
   const rows = rangeIndex === 2 ? data.days : data.days.slice(rangeIndex, rangeIndex + 1);
   const labels = { codex: "Codex", antigravity: "Antigravity", dsh: "DSH" };
-  const keys = (["codex", "antigravity", "dsh"] as const).filter(k => k !== "dsh" || dshEnabled);
+  const keys = (["codex", "antigravity", "dsh"] as const).filter(k => (k !== "dsh" || dshEnabled) && (k !== "antigravity" || agEnabled));
   const items = keys.map(key => {
     const values = rows.map(day => day[key]).filter((n): n is number => n != null);
     const value = values.length ? values.reduce((a, b) => a + b, 0) : null;
@@ -238,7 +238,7 @@ function TokenComparison({ data, dshEnabled }: { data: ProviderComparison; dshEn
         <button key={name} aria-pressed={rangeIndex === index} onClick={() => select(index)}>{name}</button>)}
     </div>
     <ComparisonBars items={items} metric="tokens" />
-    <p className="chart-help">按本地日期合计，含缓存 Token。{dshEnabled && (data.updatedAt ? "DSH 缓存更新于 " + date.format(new Date(data.updatedAt)) + "，可能滞后。" : "DSH 缓存不可用。")}{data.antigravityError && " Antigravity：" + data.antigravityError}</p>
+    <p className="chart-help">按本地日期合计，含缓存 Token。{dshEnabled && (data.updatedAt ? "DSH 缓存更新于 " + date.format(new Date(data.updatedAt)) + "，可能滞后。" : "DSH 缓存不可用。")}{agEnabled && data.antigravityError && " Antigravity：" + data.antigravityError}</p>
     <details className="analytics-details"><summary>每日明细</summary>
       <table className="provider-days"><thead><tr><th>日期</th>{keys.map(k => <th key={k}>{labels[k]}</th>)}</tr></thead>
         <tbody>{rows.map(row => <tr key={row.date}><th>{row.date.slice(5)}</th>

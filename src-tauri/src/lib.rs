@@ -181,6 +181,7 @@ struct AppSettings {
     active_provider: UsageProvider,
     claude_monitoring_enabled: bool,
     dsh_monitoring_enabled: bool,
+    antigravity_monitoring_enabled: bool,
     rotation_interval_secs: u64,
     selected_monitor: Option<String>,
     launch_at_startup: bool,
@@ -197,6 +198,7 @@ struct AppSettings {
 #[serde(default)]
 struct StoredSettings {
     dsh_monitoring_enabled: bool,
+    antigravity_monitoring_enabled: bool,
     usage_mode: UsageMode,
     rotation_interval_secs: u64,
     selected_monitor: Option<String>,
@@ -212,6 +214,7 @@ impl Default for StoredSettings {
     fn default() -> Self {
         Self {
             dsh_monitoring_enabled: true,
+            antigravity_monitoring_enabled: true,
             usage_mode: UsageMode::Codex,
             rotation_interval_secs: 10,
             selected_monitor: None,
@@ -2286,7 +2289,7 @@ fn load_usage_snapshot(app: &AppHandle, provider: UsageProvider, include_tokens:
 async fn get_usage_comparison(app: AppHandle) -> Result<analytics::ProviderComparison, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (_, samples) = find_session_usage(&app.state::<AppState>())?;
-        analytics::compare_providers(&samples, read_stored_settings(&app)?.dsh_monitoring_enabled)
+        analytics::compare_providers(&samples, &app, read_stored_settings(&app)?)
     }).await.map_err(|error| format!("同周期对比任务失败: {error}"))?
 }
 
@@ -2345,6 +2348,7 @@ fn get_settings(app: AppHandle) -> Result<AppSettings, String> {
         active_provider,
         claude_monitoring_enabled,
         dsh_monitoring_enabled: stored.dsh_monitoring_enabled,
+        antigravity_monitoring_enabled: stored.antigravity_monitoring_enabled,
         rotation_interval_secs,
         selected_monitor: stored.selected_monitor,
         launch_at_startup,
@@ -2437,6 +2441,15 @@ async fn set_claude_monitoring_enabled(app: AppHandle, enabled: bool) -> Result<
 }
 
 #[tauri::command]
+fn set_antigravity_monitoring_enabled(app: AppHandle, enabled: bool) -> Result<AppSettings, String> {
+    let mut stored = read_stored_settings(&app)?;
+    stored.antigravity_monitoring_enabled = enabled;
+    write_stored_settings(&app, &stored)?;
+    if !enabled { antigravity::clear_reminders(); }
+    get_settings(app)
+}
+
+#[tauri::command]
 fn set_dsh_monitoring_enabled(app: AppHandle, enabled: bool) -> Result<AppSettings, String> {
     let mut stored = read_stored_settings(&app)?;
     stored.dsh_monitoring_enabled = enabled;
@@ -2448,9 +2461,12 @@ fn set_dsh_monitoring_enabled(app: AppHandle, enabled: bool) -> Result<AppSettin
 #[test]
 fn dsh_monitoring_migrates_and_persists() {
     let mut stored: StoredSettings = serde_json::from_str("{}").unwrap();
+    assert!(stored.antigravity_monitoring_enabled);
+    stored.antigravity_monitoring_enabled = false;
     assert!(stored.dsh_monitoring_enabled);
     stored.dsh_monitoring_enabled = false;
     let saved = serde_json::to_string(&stored).unwrap();
+    assert!(!serde_json::from_str::<StoredSettings>(&saved).unwrap().antigravity_monitoring_enabled);
     assert!(!serde_json::from_str::<StoredSettings>(&saved).unwrap().dsh_monitoring_enabled);
 }
 
@@ -3082,6 +3098,7 @@ pub fn run() {
             set_settings_open,
             install_claude_bridge,
             set_claude_monitoring_enabled,
+            set_antigravity_monitoring_enabled,
             set_dsh_monitoring_enabled,
             set_launch_at_startup,
             set_tray_usage_enabled,

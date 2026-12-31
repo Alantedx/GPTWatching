@@ -91,6 +91,7 @@ export type AppSettings = {
   activeProvider: UsageProvider;
   claudeMonitoringEnabled: boolean;
   dshMonitoringEnabled: boolean;
+  antigravityMonitoringEnabled: boolean;
   rotationIntervalSecs: number;
   selectedMonitor: string | null;
   launchAtStartup: boolean;
@@ -111,6 +112,7 @@ export type DesktopApi = {
   getMonitors: () => Promise<MonitorOption[]>;
   setSelectedMonitor: (monitorId: string | null) => Promise<AppSettings>;
   setDshMonitoringEnabled: (enabled: boolean) => Promise<AppSettings>;
+  setAntigravityMonitoringEnabled: (enabled: boolean) => Promise<AppSettings>;
   setSettingsOpen: (open: boolean) => Promise<void>;
   getSettings: () => Promise<AppSettings>;
   setLaunchAtStartup: (enabled: boolean) => Promise<AppSettings>;
